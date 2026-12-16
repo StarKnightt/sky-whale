@@ -9,7 +9,7 @@ When nothing major is left: RENDER-READY.md with 6 stills from the film path (`n
 After GO: `node tools/record.mjs` (about 55 min, 0.96 s per frame, 3,480 frames), stills, OG image, README (golden-line style), `pnpm build`, DONE.md, local commit. Never push.
 
 ## Declare
-- WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 36 m long, swimming through the air over it.
+- WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 40 m long, swimming through the air over it.
 - TIME: summer evening golden hour, sun about 15 degrees up in the west-south-west, warm and bright.
 - HERO SHOT: frame 0. From the air at the east end of the bay looking west: hillside town on the right, harbour and gold sea on the left, the whale's head coming out of a glowing cloud bank above the headland, the sun behind it.
 - DIRECTION: world-taste #1 Golden hour coast, with the bounce light in the shadows from #14 Sunlit cliffside town. One direction, no mixing beyond that.
@@ -62,3 +62,8 @@ MINOR: 4 lighthouse platform like a vinyl record. 5 vapour trails like contrails
 9 foil shine at 6 s. 10 boat drives into the pier at 22 s. 11 brick pattern on breakwater boulders. 12 tile ends floating off an eave at 14 s. 13 cirrus like fingerprints. 14 headland cliff like clay, house without footing.
 15 far backlit clouds like cut paper. 16 straight sides on bright water patches, second horizon line. 17 fringe on the sail, white disc gulls, everyone on the beach stands, huge leaves.
 Motion: head too rigid, flukes should tip their back edge against the stroke. Weak pictures: 14, 05, 13, 08.
+Fixes: whale rebuilt in Blender (see above), head nods and flukes feather. Near clouds: dense firm lumps, cool lilac shade, thin rim, flat base. Hillsides in patches (oak, broom, dry grass, earth, terraces)
+with three kinds of thicket. Wisps are soft puffs. Lighthouse terrace paved in blocks with kerb stones, tumbled many-sided boulders, strata in the cliffs, houses only on level ground. Far clouds with uneven bases
+and shaded clefts, fainter cirrus, smeared reflections far out at sea. Sunbathers lie down, pigeons sit on the ledges, smaller leaves, rounder roof tiles, a third of the colour fringe. Boat leaves by the harbour mouth.
+Street shot further back and wider so the whole whale shows; beach and harbour keep the flukes in the picture.
+After it: flight-check PASS (nearest wall 1.5 m, whale 9.8 m, nearest flyer 21.7 m), world-check nothing to fix, at most 14.7 ms a frame at 1080p with the desktop's other programs running, ui-check and lock-check pass.

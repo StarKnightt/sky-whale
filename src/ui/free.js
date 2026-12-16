@@ -136,7 +136,8 @@ export class FreeFlight {
     if (yes) {
       this.from = { pos: this.pos.clone(), look: this.forward().multiplyScalar(60).add(this.pos) };
       this.join = 0;
-      this.orbit.far = 30;
+      // a tall screen sees less to the sides: stand further off so the whole animal fits
+      this.orbit.far = innerWidth < innerHeight ? 52 : 30;
       this.orbit.up = 0.1;
       this.orbit.round = 1.25;
     } else this.vel.set(0, 0, 0);

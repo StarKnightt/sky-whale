@@ -25,10 +25,10 @@ const KEYS = [
   [5, P(18, 65.5, -21), W(0.12, -1.5, 1), 44],
   [7.2, P(28, 67, -26.5), W(0.16, -0.2, 0), 40],
   [8.9, P(35, 59, -24), W(0.1, -1.5, 0), 46],
-  [10.5, P(41, 46, -29), W(0.08, -2, 0), 57],
-  [12, P(46, 36.5, -33.2), W(0.16, -2, 0), 69],
-  [13.6, P(51.5, 32.2, -34.2), W(0.2, -3, 0), 77],
-  [15.2, P(60, 33, -35.2), W(0.24, -5, 0), 73],
+  [10.5, P(41, 46, -29), W(0.24, -3, 0), 61],
+  [12, P(44.5, 35, -33.6), W(0.3, -3, 0), 69],
+  [13.6, P(50, 29.6, -34.3), W(0.28, -4, 0), 76],
+  [15.2, P(59.5, 31, -34.9), W(0.32, -6, 0), 73],
   [17.2, P(74, 48, -34), W(0.36, -3, 0), 61],
   [19.4, P(91, 73, -17), W(0.44, -1, 0), 50],
   [22, W(1.5, 18, 8), W(0.6, -1, 0), 53],
@@ -42,9 +42,9 @@ const KEYS = [
   [44.5, W(1.6, -11, 28), W(0.34, 0, 0), 39],
   [47.5, P(-42, 77, 121), W(0.36, -1, 2), 37],
   [50.5, P(-12, 75, 115), W(0.5, -7, 8), 41],
-  [54, P(42, 68, 110), P(-170, 88, 84), 46],
-  [58, P(88, 64, 112), P(-178, 78, 60), 49],
-  [64, P(118, 62, 114), P(-178, 82, 56), 49],
+  [54, P(42, 68, 110), P(-170, 82, 80), 47],
+  [58, P(88, 64, 112), P(-174, 66, 48), 50],
+  [64, P(118, 62, 114), P(-174, 66, 42), 50],
 ];
 
 const STEP = 0.05, T0 = -2, N = Math.round((FILM_LENGTH + 4) / STEP);
@@ -106,4 +106,13 @@ export function placeCamera(camera, pose) {
   camera.fov = pose.fov;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
+}
+
+let trail = null;
+/** How near the film ever comes to this place, in metres. What is meant to be seen from afar keeps its distance by this. */
+export function filmDistance(x, y, z) {
+  trail ??= Array.from({ length: Math.ceil(FILM_LENGTH * 4) + 1 }, (_, i) => cameraAt(i / 4).pos);
+  let best = Infinity;
+  for (const p of trail) best = Math.min(best, (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2);
+  return Math.sqrt(best);
 }

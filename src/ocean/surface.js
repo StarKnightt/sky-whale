@@ -169,12 +169,15 @@ fn waterShade(wp: vec3f, base: vec2f, cam: vec3f,
   let D = a2 / (3.14159265 * den * den);
   let Fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   let spec = D * Fh * 0.25 / max(NoV * 0.75 + 0.25, 0.1);
+  // wind lies on the water in long streaks: where it has smoothed the sea the path breaks up and dims
+  let calm = textureSampleLevel(nz, sr, wp.xz * vec2f(0.0034, 0.0013) + time * 0.0004, 0.0).r * 0.55 + textureSampleLevel(nz, sr, wp.xz * vec2f(0.0121, 0.0047), 0.0).r * 0.45;
+  let streak = mix(1.0, mix(0.16, 1.1, smoothstep(0.4, 0.6, calm)), smoothstep(90.0, 320.0, dist));
   // single facets flashing: little mirrors that come and go
   let cell = floor(base * 2.6);
   let tw = fract(sin(dot(cell, vec2f(127.1, 311.7))) * 43758.5453);
   let flash = pow(max(sin(time * (1.4 + tw * 2.6) + tw * 80.0), 0.0), 22.0) * step(0.8, tw);
   let spark = flash * smoothstep(0.972, 0.998, NoH) * 26.0 * (1.0 - smoothstep(160.0, 620.0, dist));
-  col += SUNCOL * (min(spec, 30.0) + spark * Fh * 4.0) * shadow;
+  col += SUNCOL * (min(spec, 30.0) * streak + spark * Fh * 4.0) * shadow;
 
   // foam: whitecaps where waves fold, surf along the shore and the breakwater, wakes behind the boats
   var foam = clamp((0.36 - f0) * 1.5, 0.0, 1.0) * smoothstep(30.0, 90.0, shore) * c.a + clamp((0.26 - f1) * 1.2, 0.0, 0.7) * smoothstep(0.45, 0.7, lace3) * c.a;

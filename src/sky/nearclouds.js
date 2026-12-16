@@ -51,9 +51,12 @@ fn cloudMacro(p: vec3f, sd: f32, base: f32, shape: texture_3d<f32>, s: sampler) 
   let n1 = textureSampleLevel(shape, s, p / vec3f(236.0, 212.0, 236.0), 0.0);
   let n2 = textureSampleLevel(shape, s, p / 92.0 + vec3f(0.31, 0.12, 0.77), 0.0);
   // billows push the surface in and out; metres, positive inside
-  var inner = -sd + (n1.g - 0.5) * 46.0 + (n1.a - 0.5) * 22.0 + (n2.g - 0.5) * 24.0;
+  // and well clear of the surface they let go, so nothing floats about on its own
+  var inner = -sd + ((n1.g - 0.5) * 46.0 + (n1.a - 0.5) * 22.0 + (n2.g - 0.5) * 24.0) * (1.0 - smoothstep(3.0, 19.0, sd));
   // bases are flat, and ragged underneath
-  let floorY = base + 5.0 + (n1.a - 0.5) * 20.0 + (n2.a - 0.5) * 12.0 + (n1.g - 0.5) * 10.0;
+  // no two parts hang at the same height, and bellies sag between them
+  let n3 = textureSampleLevel(shape, s, vec3f(p.x, 40.0, p.z) / vec3f(610.0, 400.0, 610.0) + vec3f(0.15, 0.0, 0.4), 0.0);
+  let floorY = base + 11.0 + (n3.a - 0.5) * 46.0 + (n1.a - 0.5) * 26.0 + (n2.a - 0.5) * 16.0 + (n1.g - 0.5) * 22.0;
   inner = min(inner, (p.y - floorY) * 0.6);
   // the hole the whale comes out of runs on toward the sun, so light pours out all round its head
   let a = p - vec3f(-58.0, 78.0, -19.0);

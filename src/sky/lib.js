@@ -31,7 +31,7 @@ fn hazeAmount(cam: vec3f, wp: vec3f, dist: f32) -> f32 {
   var avg = exp(-h0 / H);
   if (abs(h1 - h0) > 0.5) { avg = H * (exp(-h0 / H) - exp(-h1 / H)) / (h1 - h0); }
   // the first stretch of air stays clear, so near things keep their blacks
-  let through = max(dist - 40.0, 0.0);
+  let through = max(dist - 40.0, 0.0) + max(dist - 700.0, 0.0) * 0.55;
   return 1.0 - exp(-through * 0.00062 * avg);
 }
 fn aerial(col: vec3f, cam: vec3f, wp: vec3f) -> vec3f {
@@ -39,7 +39,7 @@ fn aerial(col: vec3f, cam: vec3f, wp: vec3f) -> vec3f {
   let dist = length(v);
   let d = v / max(dist, 1e-3);
   let f = hazeAmount(cam, wp, dist);
-  let hd = normalize(vec3f(d.x, max(d.y, 0.0) * 0.5 + 0.04, d.z));
+  let hd = normalize(vec3f(d.x, max(d.y, 0.0) * 0.5 + 0.04 * (1.0 - smoothstep(1800.0, 5200.0, dist)), d.z));
   var haze = atmos(hd);
   // middle-distance air is bluer and dimmer than the horizon behind it
   haze *= mix(vec3f(0.62, 0.74, 0.92), vec3f(1.0), smoothstep(700.0, 5000.0, dist));

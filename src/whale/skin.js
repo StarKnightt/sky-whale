@@ -113,7 +113,9 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
   // pleats: the rounds are sculpted, the paint only darkens the gaps between them
   let q = fea.x + (vn(vec3f(p.x * 0.5, fea.x * 0.6, 2.0)) - 0.5) * 0.06;
   let g = abs(fract(q) - 0.5) * 2.0;
-  let crease = smoothstep(0.72, 0.97, g) * fea.y;
+  // some gaps are wide and dark, some close up for a stretch
+  let gape = vn(vec3f(p.x * 0.28, floor(q + 0.5) * 3.7, 5.0));
+  let crease = smoothstep(mix(0.86, 0.6, gape), mix(1.0, 0.94, gape), g) * fea.y * mix(0.45, 1.0, smoothstep(0.2, 0.5, gape));
   h -= crease * 0.02;
   cavity *= 1.0 - crease * 0.8;
   let fold = abs(fract(q * 4.0 + (mid - 0.5) * 1.4) - 0.5) * 2.0;
@@ -127,7 +129,7 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
   let lip = fea.z;
   let crack = 1.0 - smoothstep(0.02, 0.1, lip);
   cavity *= 1.0 - crack * 0.85;
-  dark = mix(dark, vec3f(0.12, 0.115, 0.11), (1.0 - smoothstep(0.1, 0.26, lip)) * (1.0 - crack) * smoothstep(0.4, 0.6, mid) * 0.7);
+  dark = mix(dark, vec3f(0.085, 0.082, 0.08), (1.0 - smoothstep(0.1, 0.3, lip)) * (1.0 - crack) * 0.4);
   // round the eye: dark lids, softer lighter skin about them
   let e = fea.w;
   let near = 1.0 - smoothstep(0.25, 1.0, e);
@@ -162,7 +164,7 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
     cavity *= 1.0 - smoothstep(0.93, 1.0, c) * 0.4 * limb;
   }
   // pigment has an edge: torn and speckled, never a soft cloud
-  white = smoothstep(0.34, 0.62, white + (fbm(p * 8.0 + vec3f(3.0), 3) - 0.5) * 0.45) * mix(0.75, 1.0, white);
+  white = smoothstep(0.24, 0.76, white + (fbm(p * 5.0 + vec3f(3.0), 4) - 0.5) * 0.3 + (vn(p * 34.0) - 0.5) * 0.5 * (1.0 - abs(white * 2.0 - 1.0))) * mix(0.75, 1.0, white);
   var col = mix(dark, pale, clamp(white, 0.0, 1.0));
 
   // marks of a long life

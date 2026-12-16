@@ -3,8 +3,8 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Critic round 3 is running on `.shots/critic3/` (a new separate agent). Fix what it calls MAJOR, then the cheap MINOR points, log the round below,
-re-run `node tools/flight-check.mjs`, `node tools/check.mjs`, the bench, `node tools/ui-check.mjs`, then round 4 only if something major was left (5 rounds at most).
+Critic round 4 is running on `.shots/critic4/` (a new separate agent). Fix what it calls MAJOR, then the cheap MINOR points, log the round below,
+re-run `node tools/flight-check.mjs`, `node tools/check.mjs`, the bench, `node tools/ui-check.mjs`, then round 5 only if something major was left (5 rounds at most).
 When nothing major is left: RENDER-READY.md with 6 stills from the film path (`node tools/record.mjs --stills t1,t2,...`), then check for GO.txt every 60 s.
 After GO: `node tools/record.mjs` (about 55 min, 0.96 s per frame, 3,480 frames), stills, OG image, README (golden-line style), `pnpm build`, DONE.md, local commit. Never push.
 
@@ -67,3 +67,19 @@ with three kinds of thicket. Wisps are soft puffs. Lighthouse terrace paved in b
 and shaded clefts, fainter cirrus, smeared reflections far out at sea. Sunbathers lie down, pigeons sit on the ledges, smaller leaves, rounder roof tiles, a third of the colour fringe. Boat leaves by the harbour mouth.
 Street shot further back and wider so the whole whale shows; beach and harbour keep the flukes in the picture.
 After it: flight-check PASS (nearest wall 1.5 m, whale 9.8 m, nearest flyer 21.7 m), world-check nothing to fix, at most 14.7 ms a frame at 1080p with the desktop's other programs running, ui-check and lock-check pass.
+
+### Round 3 (new separate agent, `.shots/critic3/`)
+Whale (the Blender one): shape, anatomy, skin and swimming all CONVINCING. So the Blender whale stays.
+MAJOR: 1 street at 14 s: mannequins on near balconies, loose balcony bars, flat card laundry, a blank yellow wall, a thick aerial. 2 houses floating on the dark hill under the cloud.
+3 near clouds like smoke with a wide blurred cream band and ruler-flat bases. 4 mountain textures stretched, wavy contour lines, green mush. 5 house fronts like a model kit (even windows, camouflage shutters).
+6 vapour trails read as dirt.
+MINOR: 7 belly grooves too even. 8 whale at 0 s lacks warm rim. 9 pale ticks under the lip. 10 jaw boxy from behind. 11 skin border like torn paper. 12 fluke edge coarse. 13 back like leather. 14 stepped cloud edges at 3 s.
+15 shelves and crumbs in far clouds. 16 cirrus blobs. 17 double horizon. 18 sun path a solid slab. 19 far ridges need haze. 20 palms and trees. 21 breakwater boulders in a row. 22 sand edge a blur. 23 far flipper like a board. 24 whale outline against cloud.
+Weak pictures: 06, 05, 14. Strong: 10, 08, 09.
+Fixes: 1 camera now flies down inside the street between the house fronts, with the seaward row kept low so the whale is never hidden; nobody stands within 25 m of the film path; wrought-iron balconies with real uprights; sheets, shirts and
+trousers with folds; thin aerials; pipes, cables and vents on walls. 2 no houses where the cloud bank rests (olive terraces instead), villas only on level ground on their own stone terraces. 3 cloud light reworked: straight sun dies within metres and
+each lump shades the next, light passed on inside fades slowly into blue-grey, bases hang at different heights. 4 rock read from a solid 3D noise (no stretching), every bush on far slopes is its own round crown with light side and shadow, straight terrace walls.
+5 floors, rooms and windows of different sizes, louvred shutters (shut, half shut, open), blinds, painted surrounds. 6 one ribbon per tip, full only near the cloud, short breaths in clear air.
+7 grooves open and close. 9 and 11 softened. 14 cloud upscale is now filtered as the eye sees it, with a kernel that fades to zero: no steps left at 4x zoom. 15 crumbs cut. 16 cirrus halved. 17 horizon one line. 18 wind streaks break up the sun path.
+19 more haze past 700 m. 22 sand ends in ragged drifts. Under and ending shots reframed.
+After it: flight-check PASS (nearest wall 2 m, whale 9.8 m, nearest flyer 21.6 m), world-check nothing to fix, at most 14.6 ms a frame at 1080p, ui-check pass.

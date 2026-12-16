@@ -6,7 +6,7 @@ import { U } from '../core/uniforms.js';
 import { skyLib, shadowLib, lightInputs } from '../sky/lib.js';
 import { heightLib } from './heights.js';
 
-export const MAT = { plaster: 0, tile: 1, glass: 2, wood: 3, paint: 4, stone: 5, metal: 6, cloth: 7, lamp: 8, leaf: 9, cobble: 10, net: 11, hull: 12, sail: 13, rock: 14 };
+export const MAT = { plaster: 0, tile: 1, glass: 2, wood: 3, paint: 4, stone: 5, metal: 6, cloth: 7, lamp: 8, leaf: 9, cobble: 10, net: 11, hull: 12, sail: 13, rock: 14, shutter: 15 };
 
 const V = (a) => (a.isVector3 ? a : new THREE.Vector3(...a));
 const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), uu = new THREE.Vector3(), vv = new THREE.Vector3();
@@ -219,7 +219,10 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
   if (m == 0) {
     // limewash laid on in uneven coats, SUN-bleached in places and grimy in others
     col *= 0.8 + 0.34 * n1.r;
-    col = mix(col, col * vec3f(0.88, 0.76, 0.56), smoothstep(0.42, 0.72, n4.r) * (0.3 + age * 0.6));
+    col = mix(col, col * vec3f(0.84, 0.74, 0.58), smoothstep(0.42, 0.72, n4.r) * (0.34 + age * 0.6));
+    // trowel marks and old patches, so a bare wall is never one flat colour
+    col *= 0.9 + 0.2 * smoothstep(0.3, 0.7, n2.a * 0.5 + n1.g * 0.5);
+    col = mix(col, col * vec3f(0.8, 0.79, 0.76), smoothstep(0.6, 0.63, n1.a * 0.6 + n4.a * 0.4) * 0.5);
     col = mix(col, col * vec3f(0.7, 0.72, 0.74), smoothstep(0.55, 0.8, n1.a) * age * 0.55);
     // rain runs down from the eaves
     let top = max(wear.y - uvv.y, 0.0);
@@ -276,8 +279,19 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     // old paint on boards, scoured back to grey wood
     let plank = fract(uvv.x * 5.5);
     col *= 0.72 + 0.5 * n2.a;
-    col = mix(col, vec3f(0.3, 0.25, 0.18) * (0.6 + n2.r), smoothstep(0.62 - age * 0.18, 0.72 - age * 0.18, n3.r * 0.6 + n2.g * 0.4));
+    col = mix(col, vec3f(0.3, 0.25, 0.18) * (0.6 + n2.r), smoothstep(0.66 - age * 0.1, 0.9 - age * 0.1, n3.r * 0.8 + n2.g * 0.2) * 0.6);
     col *= 1.0 - (1.0 - smoothstep(0.02, 0.12, plank)) * 0.35 * near;
+  } else if (m == 15) {
+    // louvred shutter (uv: 0..1 across, metres up): stiles, a rail every so often, tilted slats between them
+    let stile = 1.0 - smoothstep(0.1, 0.13, min(uvv.x, 1.0 - uvv.x));
+    let rail = 1.0 - smoothstep(0.05, 0.062, abs(fract(uvv.y / 0.74 + 0.07) - 0.07) * 0.74);
+    let close = 1.0 - smoothstep(22.0, 62.0, dist);
+    let slat = fract(uvv.y * 15.0);
+    let face = mix(0.74, mix(0.34, 1.12, smoothstep(0.08, 0.8, slat)), close);
+    col *= mix(face, 1.0, max(stile, rail));
+    // the sun has bleached it and the rain has run down it, evenly and gently
+    col = mix(col, col * 1.35 + vec3f(0.02, 0.022, 0.02), smoothstep(0.35, 0.75, n3.r) * (0.25 + age * 0.45));
+    col *= 0.88 + 0.22 * n1.r;
   } else if (m == 5) {
     let wob = uvv.y * 2.1 + (n4.r - 0.5) * 0.7;
     let course = floor(wob);

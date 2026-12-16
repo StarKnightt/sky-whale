@@ -43,7 +43,7 @@ export class World {
     this.whaleShadow = new WhaleShadow(r, config.whaleShadow);
     this.groundShadow = new WhaleShadow(r, 512, true);
     this.heights = new Heights(config.tier === 'low' ? 512 : 1024);
-    const deps = { heights: this.heights.texture, noise2D: this.noise2D, froth: this.froth, sky: this.sky, shadow: this.shadow, whaleShadow: this.whaleShadow, groundShadow: this.groundShadow, volume: this.volume };
+    const deps = { heights: this.heights.texture, noise2D: this.noise2D, rock: this.noise.shape, froth: this.froth, sky: this.sky, shadow: this.shadow, whaleShadow: this.whaleShadow, groundShadow: this.groundShadow, volume: this.volume };
     progress(0.34, 'filling the bay');
     await breathe();
     this.sim = new OceanSim(r, config.fftSize);

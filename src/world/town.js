@@ -11,6 +11,7 @@ import {
   BLOOMS, GREEN, pick, tone, leaves, pot, laundry, netHeap, creels, barrel, crates, ropeCoil, skiff, cafe, lampPost, stall, bunting, gardenTree,
 } from './clutter.js';
 import { buildLighthouse } from './lighthouse.js';
+import { filmDistance } from '../film/camera.js';
 
 const WALLS = [
   [0.563, 0.418, 0.259], [0.586, 0.457, 0.305], [0.628, 0.506, 0.346], [0.548, 0.327, 0.229], [0.518, 0.298, 0.214], [0.508, 0.325, 0.264], [0.577, 0.395, 0.319],
@@ -20,6 +21,9 @@ const WALLS = [
 const ROOFS = [[0.4, 0.15, 0.07], [0.45, 0.19, 0.09], [0.33, 0.12, 0.06], [0.44, 0.24, 0.13], [0.28, 0.13, 0.08], [0.36, 0.2, 0.12], [0.3, 0.2, 0.14]];
 const STONE = [0.43, 0.35, 0.24];
 const PAVE = [0.4, 0.33, 0.24];
+
+/** From this row up, and west of this x, the hill belongs to the cloud bank and the trees. */
+const MISTY = { k: 8, x: -52 };
 
 /** One mesh per patch of ground, so what is out of sight is not drawn. */
 export class Blocks {
@@ -51,7 +55,14 @@ export function buildTown(blocks, rand) {
   for (let k = 0; k <= ROWS; k++) {
     const alleys = ALLEYS.map((a) => a + (rand() - 0.5) * 14);
     const edge = Math.max(0, k - 8) * 5;
-    let x = -147 + edge * 0.6 + rand() * 4;
+    // up where the cloud bank rests on the hill there are only olive terraces
+    const west = k >= MISTY.k ? MISTY.x + (k - MISTY.k) * 9 : -147 + edge * 0.6;
+    let x = west + rand() * 4;
+    if (k >= MISTY.k) for (let gx = -146; gx < west - 3; gx += 4.5 + rand() * 4) {
+      const gz = rowZ(gx, k + 0.25 + rand() * 0.5), gy = rowLevel(gx, k), m = blocks.at(gx, gz);
+      if (rand() < 0.75) gardenTree(m, rand, gx, gy, gz, 1.1 + rand() * 0.9);
+      if (rand() < 0.5 * detail) leaves(m, rand, gx + 2, gy + 0.4, gz + 1.5, 1.6, 0.7, 1.2, 40, 0.5, GREEN);
+    }
     const end = (k === 0 ? 92 : 104) - edge * 1.5 + rand() * 6;
     let lastGap = true;
     while (x < end) {
@@ -84,7 +95,9 @@ export function buildTown(blocks, rand) {
       const d = pitch * (1 - STREET) - 0.5 - rand() * 0.5;
       const z = rowZ(cx, k) - pitch * STREET - d / 2 - rand() * 0.45;
       const square = k === SQUARE.k1 - 1 && cx > SQUARE.x0 - 6 && cx < SQUARE.x1 + 6;
-      const tall = square ? 4 + ((rand() * 2.4) | 0) : k === 0 ? 4 + ((rand() * 2.5) | 0) : k < 8 ? 3 + ((rand() * 3.2) | 0) : 2 + ((rand() * 2.3) | 0);
+      // the film flies down the street behind these: they stay low, so the sky over it is open
+      const low = k === 3 && cx > 38 && cx < 84;
+      const tall = low ? 2 + ((rand() * 2) | 0) : square ? 4 + ((rand() * 2.4) | 0) : k === 0 ? 4 + ((rand() * 2.5) | 0) : k < 8 ? 3 + ((rand() * 3.2) | 0) : 2 + ((rand() * 2.3) | 0);
       // steps in level where the street climbs sideways
       const y = square ? SQUARE.level : rowLevel(cx, k);
       const next = x + w + (rand() < 0.86 - out ? 0.04 : 0.9 + rand() * 2);
@@ -93,14 +106,15 @@ export function buildTown(blocks, rand) {
         x: cx, y, z, rot: rowTilt(cx, k + 0.5) + (rand() - 0.5) * 0.05, w, d, floors: tall,
         wall: tone(pick(rand, WALLS), 0.82 + rand() * 0.26), roof: pick(rand, ROOFS),
         bury: square ? 4 : 2, sides: [!lastGap, !gapRight], shop: k === 0 || square || rand() < 0.25, detail, spots,
+        quiet: filmDistance(cx, y + tall * 3.1 + 3, z) < 17, rich: filmDistance(cx, y + tall * 2, z) < 22,
       });
       take(cx, z, Math.max(w, d) * 0.6);
       roofs.push({ x: cx, y: y + top, z, w, d });
       lastGap = gapRight;
       x = next;
     }
-    street(blocks, rand, k, -146 + edge * 0.6, end, detail);
-    streets.push({ k, x0: -144 + edge * 0.6, x1: end });
+    street(blocks, rand, k, west + 1, end, detail);
+    streets.push({ k, x0: west + 3, x1: end });
   }
 
   church(put(-46, rowZ(-46, 5), 22), rand);
@@ -114,7 +128,7 @@ export function buildTown(blocks, rand) {
   /** Keeps wild plants out of buildings, streets and the quay. */
   const blocked = (x, z) => {
     const k = (21 - z) / rowPitch(x);
-    if (x > -150 && x < 108 && k < 11.5 && k > -3) return true;
+    if (x > -150 && x < 108 && k < 11.5 && k > -3 && !(k > MISTY.k + 0.2 && x < MISTY.x - 3 + (k - MISTY.k) * 9)) return true;
     return taken.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
   };
   return { blocked, streets, roofs, spots, beach, taken };
@@ -151,7 +165,7 @@ function street(blocks, rand, k, x0, x1, detail) {
       // washing hung right across the street, house to house
       if (rand() < 0.2 && k < 10) {
         const h = y + 5.2 + rand() * 4.5, p = rowPitch(c);
-        laundry(m, rand, [c, h, za + 0.2], [c + (rand() - 0.5) * 2, h, za - p * STREET - 0.3]);
+        if (filmDistance(c, h, za - p * STREET * 0.5) > 9) laundry(m, rand, [c, h, za + 0.2], [c + (rand() - 0.5) * 2, h, za - p * STREET - 0.3]);
       }
     }
   }
@@ -425,7 +439,7 @@ function headland(blocks, rand, take, detail) {
     here.push([x, z]);
     house(blocks.at(x, z), rand, {
       x, y: y - 0.4, z, rot: (rand() - 0.5) * 0.7, w: 8 + rand() * 4, d: 7.5 + rand() * 2, floors: 2 + ((rand() * 2) | 0),
-      wall: tone(pick(rand, WALLS), 0.95), roof: pick(rand, ROOFS), detail: detail * 0.5,
+      wall: tone(pick(rand, WALLS), 0.95), roof: pick(rand, ROOFS), detail: detail * 0.5, deep: 8,
     });
     take(x, z, 9);
   }
@@ -488,16 +502,15 @@ function seafront(blocks, rand, take, detail) {
   }
   // villas scattered up the hillside, thinner the higher they go
   let placed = 0;
-  for (let tries = 0; tries < 900 && placed < 62; tries++) {
-    const x = rand() < 0.8 ? 108 + rand() * 250 : -290 + rand() * 130, d = 76 + Math.pow(rand(), 1.5) * 220;
+  for (let tries = 0; tries < 2600 && placed < 50; tries++) {
+    const x = 112 + rand() * 250, d = 76 + Math.pow(rand(), 1.5) * 220;
     const s = (shoreZ(x + 3) - shoreZ(x - 3)) / 6, z = shoreZ(x) - d * Math.sqrt(1 + Math.min(1, s * s));
-    if (x > -165 && x < 112) continue;
     if (fbm2(x * 0.02, z * 0.02, 2) < 0.44 || taken(x, z)) continue;
     const y = groundHeight(x, z + 4);
-    if (Math.abs(groundHeight(x, z - 5) - y) > 7) continue;
+    if ([[7, 0], [-7, 0], [0, 6], [0, -6], [6, 6], [-6, 6]].some(([a, b]) => Math.abs(groundHeight(x + a, z + b) - y) > 3.4)) continue;
     house(blocks.at(x, z), rand, {
       x, y: y - 0.3, z, rot: -Math.atan(s) + (rand() - 0.5) * 0.6, w: 8 + rand() * 6, d: 7.5 + rand() * 2.5, floors: 2 + ((rand() * 2) | 0),
-      wall: tone(pick(rand, WALLS), 1), roof: pick(rand, ROOFS), detail: detail * 0.4, bury: 1,
+      wall: tone(pick(rand, WALLS), 1), roof: pick(rand, ROOFS), detail: detail * 0.4, bury: 1, deep: 10,
     });
     take(x, z, 10);
     here.push([x, z]);

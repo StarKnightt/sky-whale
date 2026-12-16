@@ -28,7 +28,7 @@ fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: te
   let f2 = textureSampleLevel(det, s, vec3f(u * 0.19 + 0.5, 0.67, v * 0.52), 0.0).a;
   // torn into patches, so no strand runs far
   let torn = smoothstep(0.36, 0.66, textureSampleLevel(det, s, vec3f(u * 0.075 + 0.2, 0.12, v * 0.11), 0.0).b);
-  let ci = veil * smoothstep(0.3, 0.82, f1 * 0.62 + f2 * 0.38) * torn * 0.085 * smoothstep(0.05, 0.22, el);
+  let ci = veil * smoothstep(0.3, 0.82, f1 * 0.62 + f2 * 0.38) * torn * 0.04 * smoothstep(0.05, 0.22, el);
   var ciC = mix(vec3f(0.62, 0.56, 0.6), vec3f(1.5, 1.0, 0.66), pow(mu * 0.5 + 0.5, 2.0));
   ciC += SUNCOL * pow(max(mu, 0.0), 12.0) * 0.18;
   var back = vec4f(ciC * ci, ci);
@@ -114,8 +114,8 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   let prof = smoothstep(0.0, 0.06, hf) * sqrt(1.0 - smoothstep(top * 0.5, top, hf));
   let base = textureSampleLevel(shape, s, q * vec3f(0.36, 0.42, 0.36), 0.0);
   var x = base.r * prof - (1.0 - cov) * 0.62 - 0.22;
-  if (x <= 0.0) { return 0.0; }
-  x *= 2.6;
+  if (x <= 0.045) { return 0.0; }
+  x = (x - 0.045) * 2.8;
   let e1 = textureSampleLevel(shape, s, q * 1.15, 0.0);
   x -= (1.0 - e1.b) * 0.42;
   if (fine > 0.5 && x > 0.0 && x < 0.9) {
@@ -154,9 +154,12 @@ fn domeSoft(uv: vec2f, dome: texture_2d<f32>, s: sampler) -> vec4f {
   let g1 = w2 + w3;
   let a = (i - 0.5 + w1 / g0) / size;
   let b = (i + 1.5 + w3 / g1) / size;
-  return (textureSampleLevel(dome, s, a, 0.0) * g0.x + textureSampleLevel(dome, s, vec2f(b.x, a.y), 0.0) * g1.x) * g0.y
-    + (textureSampleLevel(dome, s, vec2f(a.x, b.y), 0.0) * g0.x + textureSampleLevel(dome, s, b, 0.0) * g1.x) * g1.y;
+  // averaged as the eye sees it, so a bright rim does not turn into steps
+  let c = (domeTame(textureSampleLevel(dome, s, a, 0.0)) * g0.x + domeTame(textureSampleLevel(dome, s, vec2f(b.x, a.y), 0.0)) * g1.x) * g0.y
+    + (domeTame(textureSampleLevel(dome, s, vec2f(a.x, b.y), 0.0)) * g0.x + domeTame(textureSampleLevel(dome, s, b, 0.0)) * g1.x) * g1.y;
+  return vec4f(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 0.02), c.a);
 }
+fn domeTame(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
 `, [skyLib]);
 
 export class Sky {

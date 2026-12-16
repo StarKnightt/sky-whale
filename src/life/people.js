@@ -8,6 +8,7 @@ import { rng, smoothstep, clamp, lerp } from '../core/math.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
 import { rowZ, rowPitch, rowLevel, STREET, SQUARE, QUAY, shoreZ, groundHeight, BREAKWATER } from '../world/land.js';
 import { LAP, pathAt, travel } from '../whale/swim.js';
+import { filmDistance } from '../film/camera.js';
 
 // bones: 0 body, 1 2 legs, 3 4 arms, 5 head. skins: 0 skin, 1 shirt, 2 trousers, 3 hair, 4 shoes
 function personGeometry() {
@@ -105,7 +106,9 @@ const beachLine = (x, d) => { const s = (shoreZ(x + 3) - shoreZ(x - 3)) / 6; ret
 
 export function buildPeople(deps, town) {
   const r = rng(515), list = [];
-  const add = (o) => { if (r() < config.people) list.push(o); };
+  // people are tiny figures in a big place: nobody stands where the film flies close by
+  const near = (o) => (o.spot ? [o.spot] : [0, 0.25, 0.5, 0.75, 1].map((f) => o.at(lerp(o.a, o.b, f)))).some(([x, y, z]) => filmDistance(x, y + 1, z) < 25);
+  const add = (o) => { if (r() < config.people && !near(o)) list.push(o); };
 
   // strolling along the streets: a stretch of street to walk up and down
   for (const { k, x0, x1 } of town.streets) {

@@ -68,7 +68,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       let low = 1.0 - smoothstep(60.0, 84.0, q.y);
       inner -= (1.0 - d1.r) * mix(14.5, 12.0, low) + (1.0 - d2.r) * mix(7.0, 3.5, low) - 9.0;
       // no loose crumbs round the edge
-      inner = min(inner, (v.r + 5.5) * 1.6);
+      inner = min(inner, (v.r + 0.8) * 1.2);
       if (t < 330.0 && inner > -3.0 && T > 0.2) {
         let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
         inner -= ((1.0 - d3.r) * 2.4 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
@@ -76,13 +76,12 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       // a firm skin up high, so every lump has an edge; looser vapour along the base
       let dens = smoothstep(0.0, mix(2.6, 11.0, low), inner) * 0.97 + smoothstep(-3.0, 5.0, inner) * 0.015;
       if (dens > 0.003) {
-        let od = v.g * 1.7 + max(inner, 0.0) * 0.03;
-        var sun1 = exp(-od) * phase0 * 4.2 + exp(-od * 0.3) * phase1 * 1.25 + exp(-od * 0.06) * 0.05;
         // the whale darkens the cloud it swims through
+        var whaleLit = 1.0;
         let sc = wmat * vec4f(q, 1.0);
         let wuv = vec2f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
         if (all(wuv > vec2f(0.0)) && all(wuv < vec2f(1.0)) && sc.z < 1.0) {
-          sun1 *= mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
+          whaleLit = mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
         }
         // what stands in the way of the open sky just above this spot, near and a little further: lumps shade the clefts under them
         // (only while there is light left to shape: deep inside nobody sees the difference)
@@ -99,11 +98,17 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
           let o2 = v2 - ((1.0 - e2) * 14.5 - 5.0);
           shut = smoothstep(-4.5, 4.5, o1) * 0.55 + smoothstep(-8.0, 9.0, o2) * 0.45;
         }
-        let relief = mix(1.5, 0.6, shut);
+        // the straight light dies within a few metres and every lump in its way counts, so the bright rim is thin and
+        // broken; what has been passed on inside the cloud carries further and fades slowly into the shade
+        let od = v.g * 2.6 + max(inner, 0.0) * 0.05 + shut * 1.5;
+        let soak = v.g * 1.2 + shut * 0.55;
+        let direct = exp(-od) * phase0 * 5.4;
+        let sun1 = (direct / (1.0 + direct * 0.16) + exp(-soak * 0.5) * phase1 * 1.75 + exp(-soak * 0.17) * mix(0.1, 0.34, phase1 * 2.0)) * whaleLit;
+        let relief = mix(1.55, 0.58, shut);
         let open = exp(-v.b * 1.1);
-        // shade is the colour of the sky, cooler and greyer than the light, with a little warmth from the sea and the town below
-        let amb = (SKYAMB * vec3f(1.12, 0.98, 0.9) * (0.45 + 0.55 * open) * 0.62 + GNDAMB * vec3f(1.0, 0.95, 1.1) * 0.3 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.062, 0.046, 0.046)) * relief;
-        let crease = mix(0.55, 1.0, smoothstep(-0.5, 4.0, inner)) * mix(1.2, 0.62, shut);
+        // shade is the colour of the sky: blue-grey above, going lilac low down where the lit town and sea warm it
+        let amb = (SKYAMB * vec3f(0.98, 0.98, 1.0) * (0.45 + 0.55 * open) * 0.66 + GNDAMB * vec3f(0.9, 0.92, 1.25) * 0.26 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.052, 0.046, 0.06)) * relief;
+        let crease = mix(0.6, 1.0, smoothstep(-0.5, 4.0, inner));
         let lum = SUNCOL * sun1 * crease + amb;
         let stepT = exp(-dens * fine * mix(0.34, 0.12, low));
         let w = T * (1.0 - stepT);
@@ -167,37 +172,40 @@ fn airResolve(p: vec2f, res: vec2f, low: vec2f, jit2: vec2f, src: texture_2d<f32
   let c0 = floor(at + 0.5);
   var sum = vec4f(0.0);
   var wsum = 0.0;
-  var lo = vec4f(1e5);
-  var hi = vec4f(-1e5);
+  var m2 = vec4f(0.0);
   for (var y = -1; y <= 1; y++) {
     for (var x = -1; x <= 1; x++) {
       let cell = clamp(c0 + vec2f(f32(x), f32(y)), vec2f(0.0), low - 1.0);
-      let c = textureLoad(cur, vec2i(cell), 0);
+      let c = tame(textureLoad(cur, vec2i(cell), 0));
       let z = min(textureSampleLevel(src, s, (cell + 0.5) / low + jit2, 0.0).a, 12.2);
       let same = exp(-abs(z - here) * 7.0);
       let off = cell - at;
-      let w = exp(-dot(off, off) * 1.25) * same + 1e-5;
+      // the window fades to nothing at its rim, so neither the picture nor what history may keep ever jumps from cell to cell
+      let e = max(vec2f(1.0) - off * off / 2.25, vec2f(0.0));
+      let w = e.x * e.x * e.y * e.y * same + 1e-5;
       sum += c * w;
+      m2 += c * c * w;
       wsum += w;
-      if (same > 0.2) { lo = min(lo, c); hi = max(hi, c); }
     }
   }
   let now = sum / wsum;
-  lo = min(lo, now);
-  hi = max(hi, now);
-  if (blend > 0.99) { return now; }
+  let spread = sqrt(max(m2 / wsum - now * now, vec4f(0.0))) * 1.5 + vec4f(0.003);
+  if (blend > 0.99) { return wild(now); }
   // where was this bit of air last frame: clouds sit a couple of hundred metres off
   let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   let rd = normalize(fwd + right * ndc.x * tanh.x + up * ndc.y * tanh.y);
   let dist = min(exp(here - 2.0), 260.0);
   let q = prevVP * vec4f(cam + rd * dist, 1.0);
-  if (q.w <= 0.0) { return now; }
+  if (q.w <= 0.0) { return wild(now); }
   let back = vec2f(q.x / q.w * 0.5 + 0.5, 0.5 - q.y / q.w * 0.5);
-  if (any(back < vec2f(0.0)) || any(back > vec2f(1.0))) { return now; }
-  let pad = (hi - lo) * 0.2 + vec4f(0.002);
-  let was = clamp(textureSampleLevel(old, s, back, 0.0), lo - pad, hi + pad);
-  return mix(was, now, blend);
+  if (any(back < vec2f(0.0)) || any(back > vec2f(1.0))) { return wild(now); }
+  let was = clamp(tame(textureSampleLevel(old, s, back, 0.0)), now - spread, now + spread);
+  return wild(mix(was, now, blend));
 }
+// Everything here is averaged as the eye will see it, not as raw light: a rim ten times brighter than white would
+// otherwise turn every half-covered pixel along its edge fully white, and the edge into a staircase.
+fn tame(c: vec4f) -> vec4f { return vec4f(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
+fn wild(c: vec4f) -> vec4f { return vec4f(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 0.02), c.a); }
 `);
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };

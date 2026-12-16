@@ -1,6 +1,7 @@
 // The small things that make a harbour look lived in: leaves and blossom, laundry, pots, nets, creels,
 // barrels, upturned skiffs, café tables, market stalls, people.
 import { MAT } from './mesher.js';
+import { rng } from '../core/math.js';
 
 export const BLOOMS = [[0.62, 0.015, 0.19], [0.62, 0.015, 0.19], [0.72, 0.035, 0.025], [0.85, 0.46, 0.015], [0.8, 0.72, 0.62], [0.28, 0.07, 0.48]];
 export const GREEN = [0.07, 0.14, 0.022];
@@ -33,21 +34,64 @@ export function pot(m, rand, x, y, z, s = 1) {
   leaves(m, rand, x, y + 0.62 * s, z, 0.34 * s, 0.3 * s, 0.34 * s, 11, 0.32 * s, rand() < 0.55 ? pick(rand, BLOOMS) : GREEN);
 }
 
-/** Washing on a line between two points at the same height. */
-export function laundry(m, rand, a, b) {
-  m.rod(a, b, 0.03, IRON, MAT.metal);
-  const dx = b[0] - a[0], dz = b[2] - a[2];
-  const len = Math.hypot(dx, dz);
-  const ux = dx / len, uz = dz / len;
-  let s = 0.15;
+/** One hanging piece of cloth: pegged along the top, falling in soft folds. at(f, g) is across 0..1 and down 0..1. */
+function drape(m, rand, at, color, cols, rows) {
+  const P = [], N = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+    const f = i / cols, g = j / rows, e = 0.02, p = at(f, g), u = at(f + e, g), v = at(f, g + e);
+    const a = [u[0] - p[0], u[1] - p[1], u[2] - p[2]], b = [p[0] - v[0], p[1] - v[1], p[2] - v[2]];
+    P.push(p);
+    N.push([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
+  }
+  for (const n of N) { const l = Math.hypot(...n) || 1; n[0] /= l; n[1] /= l; n[2] /= l; }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const k = j * (cols + 1) + i, q = [k + cols + 1, k + cols + 2, k + 1, k];
+    m.face(q.map((v) => P[v]), color, MAT.cloth, q.map((v) => N[v]));
+  }
+}
+
+const LINEN = [[0.7, 0.68, 0.62], [0.66, 0.64, 0.6], [0.6, 0.55, 0.46], [0.42, 0.48, 0.54], [0.56, 0.44, 0.38]];
+/** Washing on a line between two points at the same height: sheets, towels, shirts and trousers. */
+export function laundry(m, shared, a, b) {
+  const rand = rng(Math.floor(shared() * 1e9));
+  const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
+  const sag = (s) => Math.sin((s / len) * Math.PI) * Math.min(0.3, len * 0.025);
+  for (let k = 0; k < 5; k++) {
+    const p = (len * k) / 5, q = (len * (k + 1)) / 5;
+    m.rod([a[0] + ux * p, a[1] - sag(p), a[2] + uz * p], [a[0] + ux * q, a[1] - sag(q), a[2] + uz * q], 0.014, IRON, MAT.metal);
+  }
+  let s = 0.15 + rand() * 0.3;
   while (s < len - 0.5) {
-    const w = Math.min(0.35 + rand() * 0.7, len - s - 0.1);
-    const h = 0.4 + rand() * 0.75;
-    const c = pick(rand, CLOTHES);
-    const swing = (rand() - 0.5) * 0.5;
-    const at = (f, g) => [a[0] + ux * (s + w * f) - uz * swing * g * g, a[1] - h * g, a[2] + uz * (s + w * f) + ux * swing * g * g];
-    for (let k = 0; k < 3; k++) m.face([at(0, (k + 1) / 3), at(1, (k + 1) / 3), at(1, k / 3), at(0, k / 3)], c, MAT.cloth);
-    s += w + 0.08 + rand() * 0.35;
+    const kind = rand(), room = len - s - 0.1, wind = (rand() - 0.35) * 0.4, ph = rand() * 6.3, n = 1.5 + rand() * 1.5;
+    const piece = (s0, w, h, taper, lean = 0, top = 0) => (f, g) => {
+      // gathers start at the pegs and open out on the way down
+      const along = s0 + w * (0.5 + (f - 0.5) * (1 + taper * g)) + lean * g;
+      const out = wind * g * g + Math.sin(f * Math.PI * 2 * n + ph + g * 0.7) * 0.045 * (0.25 + g) + Math.sin(f * 9 + ph * 2 + g * 3) * 0.012;
+      const y = a[1] - sag(Math.min(along, len)) - top - h * g - (1 - g) * 0.03 * Math.sin(f * Math.PI);
+      return [a[0] + ux * along - uz * out, y, a[2] + uz * along + ux * out];
+    };
+    let w;
+    if (kind < 0.36) {
+      w = Math.min(0.9 + rand() * 0.6, room);
+      drape(m, rand, piece(s, w, 0.85 + rand() * 0.45, -0.06), tone(pick(rand, LINEN), 0.8 + rand() * 0.2), 9, 4);
+    } else if (kind < 0.6) {
+      w = Math.min(0.42 + rand() * 0.2, room);
+      drape(m, rand, piece(s, w, 0.6 + rand() * 0.3, 0), tone(rand() < 0.6 ? pick(rand, LINEN) : pick(rand, CLOTHES), 0.7 + rand() * 0.2), 5, 3);
+    } else if (kind < 0.84) {
+      // a shirt hung by its hem: body, and two sleeves dangling
+      w = Math.min(0.52, room);
+      const c = tone(rand() < 0.5 ? pick(rand, LINEN) : pick(rand, CLOTHES), 0.62 + rand() * 0.25);
+      drape(m, rand, piece(s, w, 0.64, -0.12), c, 5, 3);
+      drape(m, rand, piece(s + 0.01, 0.13, 0.46, -0.2, -0.1, 0.46), c, 2, 2);
+      drape(m, rand, piece(s + w - 0.14, 0.13, 0.46, -0.2, 0.1, 0.46), c, 2, 2);
+    } else {
+      w = Math.min(0.46, room);
+      const c = pick(rand, [[0.05, 0.07, 0.13], [0.1, 0.1, 0.1], [0.22, 0.17, 0.11]]);
+      drape(m, rand, piece(s, w, 0.26, 0), c, 4, 1);
+      drape(m, rand, piece(s, w * 0.46, 0.72, -0.25, 0, 0.25), c, 2, 3);
+      drape(m, rand, piece(s + w * 0.54, w * 0.46, 0.72, -0.25, 0, 0.25), c, 2, 3);
+    }
+    s += w + 0.06 + rand() * 0.45;
   }
 }
 

@@ -145,6 +145,12 @@ function trunk(r0, r1, height, lean = 0) {
   return setPart(g, 0, 0.6);
 }
 
+/** A low thicket several metres wide: a few broad cards, for covering far slopes. */
+function thicketGeometry() {
+  const r = rng(61);
+  return mergeGeometries(cluster(r, 9, 2.6, 0.8, 2.6, [0, 0.7, 0], 2.9));
+}
+
 const bushGeometry = () => mergeGeometries(cluster(rng(7), 14, 1.0, 0.75, 1.0, [0, 0.45, 0], 1.25));
 
 function pineGeometry() {
@@ -248,6 +254,8 @@ export function buildVegetation(deps, blocked) {
   const oaks = [0, 1].map(() => sow(Math.round(3000 * k), { box: hills, accept: (x, z, d) => d > 24 && wood(x, z) * 0.6 + fbm2(x * 0.05 + 1, z * 0.05 + 6, 2) * 0.4 + r() * 0.06 > 0.5, scale: [0.5, 2.0] }));
   const pines = sow(Math.round(560 * k), { box: hills, accept: (x, z) => fbm2(x * 0.017 + 9, z * 0.017, 3) > 0.53, scale: [0.6, 1.25] });
   const bushes = sow(Math.round(15000 * k), { box: hills, accept: (x, z) => wildness(x, z) > 0.4 && fbm2(x * 0.03, z * 0.03, 3) > 0.4, scale: [0.7, 2.9], sink: 0.22, limit: 2.4 });
+  const slope = [-560, 620, -760, -60];
+  const thickets = [0, 1, 2].map((i) => sow(Math.round([5200, 3400, 2600][i] * k), { box: slope, accept: (x, z, d) => d > 70 && wildness(x, z) > 0.6 && fbm2(x * 0.016 + i * 17, z * 0.016 + i * 5, 4) > 0.49, scale: [0.6, 1.7], sink: 0.3, limit: 1.6 }));
   const cypresses = sow(Math.round(170 * k), { box: [-300, 380, -330, 100], accept: (x, z) => fbm2(x * 0.03 + 40, z * 0.03, 2) > 0.56, scale: [0.65, 1.25] });
   const palms = [];
   for (let x = 110; x < 332; x += 7.5 + r() * 2) {
@@ -267,7 +275,11 @@ export function buildVegetation(deps, blocked) {
     ...planted(cypressGeometry(), material(dark, deps, 0.014), cypresses),
     ...planted(palmGeometry(), material(frondTexture(), deps, 0.03), palms),
   ];
-  const scrub = planted(bushGeometry(), material(shrub, deps, 0.03), bushes);
-  console.log(`[plants] ${oaks.flat().length} oaks, ${pines.length} pines, ${cypresses.length} cypresses, ${palms.length} palms, ${bushes.length} shrubs`);
+  const broom = leafTexture(29, { count: 700, length: 7, width: 2.6, colors: [[132, 126, 46], [158, 142, 50], [104, 110, 44], [86, 96, 40]] });
+  const scrub = [
+    ...planted(bushGeometry(), material(shrub, deps, 0.03), bushes),
+    ...[dark, shrub, broom].flatMap((leaves, i) => planted(thicketGeometry(), material(leaves, deps, 0.02), thickets[i], 240)),
+  ];
+  console.log(`[plants] ${oaks.flat().length} oaks, ${pines.length} pines, ${cypresses.length} cypresses, ${palms.length} palms, ${bushes.length} shrubs, ${thickets.flat().length} thickets`);
   return { casters: trees, all: [...trees, ...scrub] };
 }

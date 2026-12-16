@@ -71,13 +71,52 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let straw = mix(vec3f(0.17, 0.128, 0.06), vec3f(0.115, 0.1, 0.043), b.g);
   let bush = mix(vec3f(0.02, 0.026, 0.01), vec3f(0.056, 0.058, 0.021), c.r * 0.7 + b.a * 0.4);
   var ground = mix(straw, bush, cover * 0.95) * (0.7 + 0.5 * c.a);
+  // ---- open hillside: never one green. Oak wood, broom, dry grass and bare earth lie in patches with ragged borders,
+  // cut by old terrace walls and goat tracks, with the rock showing through where the soil has gone.
+  let p1 = textureSample(nz, sr, wp.xz * 0.0047 + vec2f(0.37, 0.11));
+  let p2 = textureSample(nz, sr, wp.xz * 0.0187 + vec2f(0.71, 0.53));
+  let patchA = p1.r * 0.55 + a.r * 0.27 + p2.r * 0.2;
+  let patchB = p1.a * 0.5 + a.a * 0.28 + p2.g * 0.24;
+  let back = smoothstep(380.0, 900.0, d);
+  let oak = smoothstep(0.45, 0.51, patchA + back * 0.06);
+  let broom = smoothstep(0.52, 0.58, patchB) * (1.0 - oak);
+  let dry = smoothstep(0.43, 0.36, patchB) * (1.0 - oak) * (1.0 - back * 0.6);
+  // crowns and tufts, seen from any way: their tops catch the sun, the gaps between them are dark
+  let cuv = wp.xz * 0.031 + bend * 0.05;
+  let cuv2 = sideUV * vec2f(0.031, 0.026) + bend * 0.05;
+  let tall = smoothstep(0.82, 0.62, n.y);
+  let toSun = vec2f(SUN.x, SUN.z) * 0.052;
+  let cr = mix(textureSample(nz, sr, cuv), textureSample(nz, sr, cuv2), tall);
+  let cs = mix(textureSample(nz, sr, cuv + toSun), textureSample(nz, sr, cuv2 + toSun), tall);
+  let fr = textureSample(nz, sr, wp.xz * 0.093 + vec2f(0.2, 0.6));
+  let fs = textureSample(nz, sr, wp.xz * 0.093 + vec2f(0.2, 0.6) + toSun * 1.6);
+  let crown = cr.r * 0.62 + fr.r * 0.38;
+  let side1 = clamp(0.5 + ((cr.r - cs.r) * 2.6 + (fr.r - fs.r) * 1.5), 0.0, 1.0);
+  let tuft = smoothstep(0.3, 0.66, crown);
+  var cloth = mix(vec3f(0.026, 0.035, 0.013), vec3f(0.062, 0.068, 0.023), p2.a);
+  cloth = mix(cloth, vec3f(0.013, 0.02, 0.008), oak * 0.85);
+  cloth = mix(cloth, vec3f(0.098, 0.094, 0.022), broom * (0.35 + 0.6 * fr.g));
+  let earth = mix(vec3f(0.17, 0.126, 0.068), vec3f(0.13, 0.108, 0.07), fr.a);
+  // in the open the plants stand apart and the ground shows between them
+  let gaps = smoothstep(0.42, 0.3, crown + oak * 0.25 - dry * 0.2 - broom * 0.03 + back * 0.06);
+  var hillside = mix(cloth * mix(0.35, 1.75, tuft), earth * (0.75 + 0.5 * c.r), gaps * (1.0 - oak * 0.85));
+  // goat tracks and a cart road, winding
+  let way = min(abs(p1.g * 0.6 + a.g * 0.14 + p2.r * 0.03 - 0.36), abs(p1.b * 0.5 + p1.r * 0.3 + p2.a * 0.04 - 0.47) * 1.3);
+  let track = (1.0 - smoothstep(0.0025, 0.0065, way)) * (1.0 - oak * 0.6);
+  hillside = mix(hillside, vec3f(0.24, 0.195, 0.135) * (0.8 + 0.4 * c.a), track * 0.8);
+  // bones of rock through the soil
+  let bone = smoothstep(0.64, 0.72, p2.g * 0.5 + fr.r * 0.2 + a.a * 0.32 + (1.0 - n.y) * 0.16);
+  hillside = mix(hillside, mix(vec3f(0.085, 0.078, 0.07), vec3f(0.19, 0.168, 0.142), fr.r) * (0.6 + 0.8 * c.r), bone * 0.85);
+  let relief = mix(0.34, 1.62, side1);
+  ground = mix(ground, hillside * relief, wild * smoothstep(30.0, 110.0, dist));
   // dry-stone terraces follow the contours in patches, with a row of vines on each
-  let patchy = smoothstep(0.5, 0.6, a.g * 0.4 + far1.a * 0.6) * wild * smoothstep(60.0, 100.0, d) * (1.0 - smoothstep(300.0, 420.0, d));
+  let patchy = smoothstep(0.44, 0.52, a.g * 0.35 + far1.a * 0.4 + p1.a * 0.25) * wild * smoothstep(60.0, 100.0, d) * (1.0 - smoothstep(330.0, 470.0, d)) * (1.0 - oak * 0.7);
   let level = (wp.y + (b.r - 0.5) * 1.6 + (a.r - 0.5) * 3.0) / 3.4;
   let lf = fract(level);
-  let stone = smoothstep(0.0, 0.05, lf) * (1.0 - smoothstep(0.2, 0.28, lf));
-  ground = mix(ground, mix(vec3f(0.06, 0.066, 0.022), vec3f(0.115, 0.095, 0.045), smoothstep(0.35, 0.75, lf)) * (0.6 + 0.7 * c.r), patchy * 0.7);
-  ground = mix(ground, vec3f(0.17, 0.14, 0.105) * (0.5 + 0.8 * c.r), stone * patchy * 0.75 * (1.0 - smoothstep(250.0, 700.0, dist)));
+  let stone = smoothstep(0.0, 0.05, lf) * (1.0 - smoothstep(0.24, 0.32, lf));
+  let vines = mix(vec3f(0.05, 0.062, 0.016), vec3f(0.15, 0.122, 0.06), smoothstep(0.42, 0.78, lf)) * (0.45 + 1.0 * fr.r) * mix(0.6, 1.3, side1);
+  ground = mix(ground, vines, patchy * 0.8);
+  ground = mix(ground, vec3f(0.25, 0.212, 0.16) * (0.45 + 0.9 * c.r), stone * patchy * 0.85 * smoothstep(0.25, 0.5, p2.r + 0.12) * (1.0 - smoothstep(500.0, 1200.0, dist)));
   // the town's own ground: trodden earth and old paving
   let seam = 1.0 - smoothstep(0.0, 0.1, c.b);
   var paved = mix(vec3f(0.33, 0.27, 0.2), vec3f(0.24, 0.2, 0.155), b.r) * (0.72 + 0.5 * c.r) * (1.0 - seam * 0.3 * near);
@@ -100,16 +139,6 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   // scrub hangs on wherever there is a ledge
   let hold = smoothstep(0.45, 0.6, k1.g * 0.36 + k2.a * 0.34 + n.y * 0.45);
   rock = mix(rock, bush * 1.15, hold * 0.9);
-  // from afar a wooded slope is a field of round crowns, each with a light and a dark side
-  let woods = smoothstep(70.0, 260.0, dist) * wild;
-  let tall = smoothstep(0.82, 0.62, n.y);
-  let cuv = wp.xz * 0.031 + bend * 0.05;
-  let cuv2 = sideUV * vec2f(0.031, 0.026) + bend * 0.05;
-  let cr = mix(textureSample(nz, sr, cuv), textureSample(nz, sr, cuv2), tall);
-  let crx = mix(textureSample(nz, sr, cuv + vec2f(0.006, 0.0)).a, textureSample(nz, sr, cuv2 + vec2f(0.006, 0.0)).a, tall);
-  let crz = mix(textureSample(nz, sr, cuv + vec2f(0.0, 0.006)).a, textureSample(nz, sr, cuv2 - vec2f(0.0, 0.006)).a, tall);
-  let stand = smoothstep(0.3, 0.52, far1.r * 0.5 + a.r * 0.35 + cr.r * 0.25 + 0.08) * (1.0 - patchy * 0.8);
-  ground = mix(ground, mix(vec3f(0.018, 0.025, 0.01), vec3f(0.058, 0.06, 0.024), cr.a) * (0.55 + 0.75 * smoothstep(0.25, 0.65, cr.a)), woods * stand);
   let high = max(smoothstep(330.0, 800.0, d), smoothstep(90.0, 170.0, wp.y));
   // bare only where it is too steep to grow, broken up so that it comes in crags and never as a band
   let lean = n.y + (k1.r - 0.5) * 0.7 + (cr.r - 0.5) * 0.4 + (a.r - 0.5) * 0.5 + (far1.r - 0.46) * 1.2;
@@ -133,7 +162,6 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   // every slab of rock faces its own way
   let face = vec3f(k4.r - 0.5, k1.a - 0.5, k4.a - 0.5) * 1.9 + vec3f(k2.r - 0.5, k2.g - 0.4, k2.a - 0.5) * 1.3 + vec3f(k3.r - 0.5, k3.a - 0.5, k3.g - 0.4) * 0.8 * fine;
   n = normalize(n + face * steep * (1.0 - hold * 0.6));
-  n = normalize(n - (t1 * (crx - cr.a) + t2 * (crz - cr.a)) * 3.4 * woods * (1.0 - steep));
 
   let sunlit = (1.0 - joint * steep * 0.5) * sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
   let wrap = clamp((dot(n, SUN) + 0.12 * cover) / (1.0 + 0.12 * cover), 0.0, 1.0);

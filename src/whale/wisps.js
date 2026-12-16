@@ -1,5 +1,5 @@
-// Thin cloud pulled off the whale's fins and tail. Each trail is a soft ribbon through the places a fin tip has been,
-// drifting and widening as it ages; thick with vapour as the whale leaves the cloud, a faint thread after that.
+// Thin cloud pulled off the whale's fins and tail. Each trail is a string of soft puffs left where a fin tip has been,
+// drifting and widening as they age; thick with vapour as the whale leaves the cloud, a faint thread after that.
 import * as THREE from 'three/webgpu';
 import { wgslFn, texture, sampler, attribute, varying } from 'three/tsl';
 import { U } from '../core/uniforms.js';
@@ -12,21 +12,24 @@ const SOURCES = [
   { fin: 0, a: 0.98, w: 1 }, { fin: 1, a: 0.98, w: 1 }, { fin: 0, a: 0.7, w: 0.6 }, { fin: 1, a: 0.78, w: 0.6 },
   { fluke: [1, 0.97, 1.095], w: 1 }, { fluke: [-1, 0.97, 1.095], w: 1 }, { fluke: [1, 0.55, 1.045], w: 0.6 }, { fluke: [-1, 0.5, 1.04], w: 0.6 },
 ];
-const N = 64, AGE = 3.6, GRID = 0.06;
+const N = 76, AGE = 3.8, STEP = AGE / N, GRID = 0.06;
 
 const shade = wgslFn(/* wgsl */`
 fn wispShade(wp: vec3f, info: vec4f, cam: vec3f, nz: texture_2d<f32>, sr: sampler, ${LIGHT_PARAMS}) -> vec4f {
-  // info: across -1..1, metres along, age 0..1, strength
+  // info: along and across the puff -1..1, seed + age 0..1, strength
   let dist = length(cam - wp);
   let V = (cam - wp) / dist;
-  let a = textureSample(nz, sr, vec2f(info.y * 0.021, info.x * 0.085 + info.y * 0.004));
-  let b = textureSample(nz, sr, vec2f(info.y * 0.052 + a.r * 0.22, info.x * 0.17 + a.g * 0.22));
-  // fibres that wander across the ribbon and come apart as they age
-  let edge = 1.0 - smoothstep(0.0, 1.0, abs(info.x + (a.r - 0.5) * 1.5 * smoothstep(0.0, 0.3, info.z)));
-  let body = edge * edge * smoothstep(0.2 + info.z * 0.36, 1.0, 0.5 * a.r + 0.42 * b.r + 0.3 * edge);
-  let fade = smoothstep(0.0, 0.03, info.z) * pow(clamp(1.0 - info.z, 0.0, 1.0), 1.5);
+  let age = fract(info.z);
+  let seed = floor(info.z) * vec2f(0.137, 0.291);
+  let a = textureSample(nz, sr, seed + info.xy * vec2f(0.09, 0.11));
+  let b = textureSample(nz, sr, seed * 1.7 + info.xy * vec2f(0.23, 0.31) + (a.rg - 0.5) * 0.2);
+  // a soft ball of vapour, eaten away from its rim as it ages
+  let r = length(info.xy);
+  let ball = clamp(1.0 - r * r, 0.0, 1.0);
+  let torn = 0.55 * a.r + 0.45 * b.r;
+  let body = ball * ball * smoothstep(0.34 + 0.3 * age, 0.82 + 0.2 * age, torn + 0.4 * ball - 0.08);
   // never a veil across the lens
-  let alpha = (1.0 - exp(-body * fade * info.w * 1.1)) * 0.5 * smoothstep(7.0, 20.0, dist);
+  let alpha = (1.0 - exp(-body * info.w)) * smoothstep(8.0, 22.0, dist);
   if (alpha < 0.002) { discard; }
   let mu = max(dot(-V, SUN), 0.0);
   let lit = cloudSun(wp, vol, sv);
@@ -36,15 +39,17 @@ fn wispShade(wp: vec3f, info: vec4f, cam: vec3f, nz: texture_2d<f32>, sr: sample
 }
 `, [skyLib, shadowLib]);
 
+const hash = (k, s) => { const v = Math.sin(k * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
+
 export class Wisps {
   constructor(deps) {
     const count = SOURCES.length * N;
-    this.pos = new Float32Array(count * 2 * 3);
-    this.info = new Float32Array(count * 2 * 4);
+    this.pos = new Float32Array(count * 4 * 3);
+    this.info = new Float32Array(count * 4 * 4);
     const g = new THREE.BufferGeometry(), index = [];
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('trail', new THREE.BufferAttribute(this.info, 4).setUsage(THREE.DynamicDrawUsage));
-    for (let s = 0; s < SOURCES.length; s++) for (let i = 0; i < N - 1; i++) { const a = (s * N + i) * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    for (let i = 0; i < count; i++) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     g.setIndex(index);
     const m = new THREE.NodeMaterial();
     m.side = THREE.DoubleSide;
@@ -79,45 +84,48 @@ export class Wisps {
     return row;
   }
 
+  /** Where source s was at time t. */
+  where(s, t, out) {
+    const k = t / GRID, k0 = Math.floor(k);
+    return out.copy(this.at(k0)[s]).lerp(this.at(k0 + 1)[s], k - k0);
+  }
+
   update(t, camera) {
-    const eye = camera.position, p = new THREE.Vector3(), q = new THREE.Vector3(), w = new THREE.Vector3(), centre = [];
+    const eye = camera.position, p = new THREE.Vector3(), q = new THREE.Vector3(), along = new THREE.Vector3(), across = new THREE.Vector3(), view = new THREE.Vector3();
+    // every puff belongs to the moment it was shed, so it hangs where it was left while the whale moves on
+    const last = Math.floor(t / STEP);
     for (let s = 0; s < SOURCES.length; s++) {
       const src = SOURCES[s];
       for (let i = 0; i < N; i++) {
-        const f = i / (N - 1), age = f * f * AGE, when = t - age, k = when / GRID, k0 = Math.floor(k);
-        p.copy(this.at(k0)[s]).lerp(this.at(k0 + 1)[s], k - k0);
-        // it hangs in the air, sinks a little, curls and is carried off by the breeze
-        const c = when * 1.5 + s * 13.7, curl = 3.4 * age * smoothstep(0, 1.4, age);
-        // it rolls up off the tip like any wake: a loose corkscrew that opens as it goes
-        const spin = when * 5.2 + s * 2.1 + 2.6 * noise2(when * 0.9, s * 3.7), wide = 0.62 * age * (0.5 + noise2(when * 1.1 + s, 2.2));
-        p.y += Math.sin(spin) * wide;
-        p.x += Math.cos(spin) * wide * 0.8;
-        p.z += Math.cos(spin) * wide * 0.8;
-        p.x += age * 0.5 + (noise2(c, 1.5) - 0.5) * curl;
-        p.y += -age * 0.12 + (noise2(c, 7.5) - 0.5) * curl;
-        p.z += -age * 0.25 + (noise2(c, 4.5) - 0.5) * curl;
-        (centre[i] ||= new THREE.Vector3()).copy(p);
-      }
-      for (let i = 0; i < N; i++) {
-        const f = i / (N - 1), age = f * f * AGE, when = t - age, o = (s * N + i) * 2, c = centre[i];
-        q.copy(centre[Math.min(N - 1, i + 1)]).sub(centre[Math.max(0, i - 1)]);
-        w.copy(c).sub(eye).cross(q);
-        const face = w.length() / (q.length() * c.distanceTo(eye) + 1e-6);
-        w.normalize();
-        const half = (0.22 + 0.74 * age) * (0.5 + 0.7 * src.w) * (0.45 + 1.2 * noise2(when * 2.3 + s * 3.3, 4.7));
+        const k = last - i, when = k * STEP, age = t - when, f = clamp(age / AGE), r = hash(k, s), r2 = hash(k + 0.5, s);
+        this.where(s, when, p);
+        this.where(s, when + 0.05, along).sub(this.where(s, when - 0.05, q));
+        // it rolls loosely off the tip, spreads, sinks a little and is carried off by the breeze
+        const c = when * 1.3 + s * 13.7, curl = 3.4 * age * smoothstep(0, 1.4, age);
+        const spin = when * 4.1 + s * 2.1 + 2.6 * noise2(when * 0.9, s * 3.7), wide = 0.5 * age * (0.4 + noise2(when * 1.1 + s, 2.2));
+        p.x += Math.cos(spin) * wide + age * 0.5 + (noise2(c, 1.5) - 0.5) * curl + (r - 0.5) * 0.35 * age;
+        p.y += Math.sin(spin) * wide - age * 0.12 + (noise2(c, 7.5) - 0.5) * curl + (r2 - 0.5) * 0.35 * age;
+        p.z += Math.cos(spin) * wide - age * 0.25 + (noise2(c, 4.5) - 0.5) * curl;
+        // drawn out along the way the tip went, as far as that can be seen from here
+        view.copy(eye).sub(p).normalize();
+        along.normalize().addScaledVector(view, -along.dot(view));
+        const seen = along.length();
+        if (seen < 0.05) along.set(view.z, 0, -view.x);
+        along.normalize();
+        across.copy(view).cross(along);
+        const half = (0.3 + 0.6 * Math.pow(age, 0.85)) * (0.55 + 0.55 * src.w) * (0.7 + 0.6 * r), long = half * (1 + 0.7 * seen * (1 - 0.6 * f));
         // heavy with cloud at the start of every lap, thin for the rest of it
         const tl = ((when % LAP) + LAP) % LAP;
-        const wet = 0.26 + 1.4 * (1 - smoothstep(1.5, 11, tl)) + 1.25 * smoothstep(LAP - 5, LAP, tl) + 0.5 * smoothstep(40, 50, tl);
-        const puff = 1.5 * smoothstep(0.3, 0.8, noise2(when * 2.2 + s * 5.1, 11.3)) + 0.5 * (1 - smoothstep(0, 1.2, age));
-        for (let e = 0; e < 2; e++) {
-          const side = e ? 1 : -1, v = o + e;
-          this.pos[v * 3] = c.x + w.x * half * side;
-          this.pos[v * 3 + 1] = c.y + w.y * half * side;
-          this.pos[v * 3 + 2] = c.z + w.z * half * side;
-          this.info[v * 4] = side;
-          this.info[v * 4 + 1] = when * 10.6 + s * 31;
-          this.info[v * 4 + 2] = f * f;
-          this.info[v * 4 + 3] = src.w * wet * puff * clamp(face * 2.2 - 0.12);
+        const wet = 0.2 + 1.7 * (1 - smoothstep(1, 8, tl)) + 1.25 * smoothstep(LAP - 5, LAP, tl) + 0.5 * smoothstep(40, 50, tl);
+        const puff = (0.5 + r2) * (1.9 * smoothstep(0.42, 0.8, noise2(when * 2.6 + s * 5.1, 11.3)) + 0.35 * (1 - smoothstep(0, 0.8, age)));
+        const strength = 0.42 * src.w * wet * puff * smoothstep(0, 0.35, age) * Math.pow(1 - f, 1.4);
+        const o = (s * N + i) * 4, seed = Math.floor(r * 200) + Math.min(f, 0.999);
+        for (let e = 0; e < 4; e++) {
+          const u = e === 0 || e === 3 ? -1 : 1, v = e < 2 ? -1 : 1, at = o + e;
+          this.pos[at * 3] = p.x + along.x * long * u + across.x * half * v;
+          this.pos[at * 3 + 1] = p.y + along.y * long * u + across.y * half * v;
+          this.pos[at * 3 + 2] = p.z + along.z * long * u + across.z * half * v;
+          this.info[at * 4] = u; this.info[at * 4 + 1] = v; this.info[at * 4 + 2] = seed; this.info[at * 4 + 3] = strength;
         }
       }
     }

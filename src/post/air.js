@@ -41,6 +41,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
     let phase1 = mix(hgA(mu, 0.38), hgA(mu, -0.1), 0.42);
     let drift = vec3f(time * 1.1, time * 0.28, -time * 0.5);
     let size = CBOX1 - CBOX0;
+    let lift = normalize(vec3f(0.0, 0.85, 0.0) - rd * 0.45 + SUN * vec3f(0.15, 0.0, 0.15));
     var t = t0 + j * 3.0;
     let n = i32(steps);
     for (var i = 0; i < n * 2; i++) {
@@ -64,33 +65,43 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       let d1 = textureSampleLevel(det, sr, (q + drift) / 47.0, 0.0);
       let d2 = textureSampleLevel(det, sr, (q + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0);
       // wisps pulled out low down, cauliflower up high
-      let low = 1.0 - smoothstep(64.0, 96.0, q.y);
-      inner -= (1.0 - d1.r) * mix(13.0, 15.0, low) + (1.0 - d2.r) * mix(7.5, 3.5, low) - 8.5;
-      if (t < 330.0 && inner > -3.0 && T > 0.25) {
+      let low = 1.0 - smoothstep(60.0, 84.0, q.y);
+      inner -= (1.0 - d1.r) * mix(14.5, 12.0, low) + (1.0 - d2.r) * mix(7.0, 3.5, low) - 9.0;
+      // no loose crumbs round the edge
+      inner = min(inner, (v.r + 5.5) * 1.6);
+      if (t < 330.0 && inner > -3.0 && T > 0.2) {
         let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
-        inner -= ((1.0 - d3.r) * 2.6 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
+        inner -= ((1.0 - d3.r) * 2.4 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
       }
-      // how far this spot stands out of the lobes around it, at three sizes: bulges catch light, clefts hold shade
-      let lobe = d1.r * 0.5 + d2.r * 0.3 + d1.a * 0.2;
-      let dens = smoothstep(0.0, mix(5.5, 13.0, low), inner) * 0.95 + smoothstep(-3.0, 6.0, inner) * 0.02;
+      // a firm skin up high, so every lump has an edge; looser vapour along the base
+      let dens = smoothstep(0.0, mix(2.6, 11.0, low), inner) * 0.97 + smoothstep(-3.0, 5.0, inner) * 0.015;
       if (dens > 0.003) {
-        let od = v.g + max(inner, 0.0) * 0.012;
-        var sun1 = exp(-od) * phase0 * 3.9 + exp(-od * 0.32) * phase1 * 1.15 + exp(-od * 0.07) * 0.055;
+        let od = v.g * 1.7 + max(inner, 0.0) * 0.03;
+        var sun1 = exp(-od) * phase0 * 4.2 + exp(-od * 0.3) * phase1 * 1.25 + exp(-od * 0.06) * 0.05;
         // the whale darkens the cloud it swims through
         let sc = wmat * vec4f(q, 1.0);
         let wuv = vec2f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
         if (all(wuv > vec2f(0.0)) && all(wuv < vec2f(1.0)) && sc.z < 1.0) {
           sun1 *= mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
         }
+        // what stands in the way of the open sky just above this spot, near and a little further: lumps shade the clefts under them
+        let up1 = q + lift * 5.0;
+        let up2 = q + lift * 14.0;
+        let v1 = textureSampleLevel(vol, sv, (up1 - CBOX0) / size, 0.0).r;
+        let v2 = textureSampleLevel(vol, sv, (up2 - CBOX0) / size, 0.0).r;
+        let e1 = textureSampleLevel(det, sr, (up1 + drift) / 47.0, 0.0).r;
+        let e2 = textureSampleLevel(det, sr, (up2 + drift) / 47.0, 0.0).r;
+        let e3 = textureSampleLevel(det, sr, (up1 + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0).r;
+        let o1 = v1 - ((1.0 - e1) * 14.5 + (1.0 - e3) * 7.0 - 9.0);
+        let o2 = v2 - ((1.0 - e2) * 14.5 - 5.0);
+        let shut = smoothstep(-4.5, 4.5, o1) * 0.55 + smoothstep(-8.0, 9.0, o2) * 0.45;
+        let relief = mix(1.5, 0.6, shut);
         let open = exp(-v.b * 1.1);
-        let over = textureSampleLevel(vol, sv, (q + vec3f(0.0, 13.0, 0.0) - CBOX0) / size, 0.0).r;
-        let tops = clamp(0.5 - (over - v.r) / 24.0, 0.0, 1.0);
-        let relief = mix(0.58, 1.36, smoothstep(0.3, 0.66, lobe)) * mix(0.72, 1.3, tops);
-        let amb = (SKYAMB * vec3f(1.5, 0.98, 0.74) * (0.42 + 0.58 * open) * 0.52 + GNDAMB * vec3f(1.1, 0.95, 1.05) * 0.3 * exp(-max(q.y - 60.0, 0.0) / 70.0) + vec3f(0.05, 0.036, 0.036)) * relief;
-        // dark creases where the surface folds in
-        let crease = mix(0.6, 1.0, smoothstep(-1.0, 7.0, inner)) * mix(0.62, 1.2, smoothstep(0.3, 0.66, lobe));
+        // shade is the colour of the sky, cooler and greyer than the light, with a little warmth from the sea and the town below
+        let amb = (SKYAMB * vec3f(1.12, 0.98, 0.9) * (0.45 + 0.55 * open) * 0.62 + GNDAMB * vec3f(1.0, 0.95, 1.1) * 0.3 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.062, 0.046, 0.046)) * relief;
+        let crease = mix(0.55, 1.0, smoothstep(-0.5, 4.0, inner)) * mix(1.2, 0.62, shut);
         let lum = SUNCOL * sun1 * crease + amb;
-        let stepT = exp(-dens * fine * 0.115);
+        let stepT = exp(-dens * fine * mix(0.34, 0.12, low));
         let w = T * (1.0 - stepT);
         col += lum * w;
         seen += t * w;

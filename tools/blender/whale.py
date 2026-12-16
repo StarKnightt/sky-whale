@@ -368,7 +368,7 @@ def pleat(s, f):
     edge = np.where(s < 0.2, lerp(1.28, 1.5, smoothstep(0.02, 0.16, s)), np.where(s < 0.34, lerp(1.5, 1.02, smoothstep(0.205, 0.285, s)), lerp(1.02, 0.6, smoothstep(0.34, 0.57, s))))
     q = f / edge
     along = smoothstep(0.012, 0.045, s) * (1 - smoothstep(0.5, 0.585, s + 0.03 * (1 - q)))
-    return q * 12.5, along * (1 - smoothstep(0.96, 1.06, q))
+    return q * 12.5 + 0.5, along * (1 - smoothstep(0.96, 1.06, q))
 
 EYE_AT = {side: side_at(EYE['s'], EYE['y'], side) for side in (1, -1)}
 

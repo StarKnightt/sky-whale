@@ -101,7 +101,7 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
   var white = 0.0;
   var h = (fine - 0.5) * 0.012 + (fbm(p * 21.0, 3) - 0.5) * 0.004;
   var cavity = 1.0;
-  var rough = 0.3 + 0.14 * (fine - 0.5);
+  var rough = 0.4 + 0.2 * (fine - 0.5);
 
   // ---- the body
   let back = bio.x;
@@ -132,11 +132,11 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
   let e = fea.w;
   let near = 1.0 - smoothstep(0.25, 1.0, e);
   cavity *= 0.15 + 0.85 * smoothstep(0.15, 0.3, e);
-  white *= smoothstep(0.35, 0.9, e);
+  white *= smoothstep(0.5, 1.9, e + (mid - 0.5) * 1.2);
   dark = mix(dark, dark * 1.5 + vec3f(0.01, 0.008, 0.006), near * 0.5);
   // long shallow creases down the flanks
   let run = vn(vec3f(p.x * 0.55, p.y * 5.0, p.z * 5.0));
-  h -= smoothstep(0.62, 0.78, run) * 0.008 * smoothstep(0.1, 0.3, s) * (1.0 - fea.y) * (1.0 - limb);
+  h -= smoothstep(0.62, 0.78, run) * 0.004 * smoothstep(0.1, 0.3, s) * (1.0 - fea.y) * (1.0 - limb);
 
   // ---- flippers and flukes
   if (limb > 0.0) {
@@ -161,6 +161,8 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
     white = mix(white, w2, limb);
     cavity *= 1.0 - smoothstep(0.93, 1.0, c) * 0.4 * limb;
   }
+  // pigment has an edge: torn and speckled, never a soft cloud
+  white = smoothstep(0.34, 0.62, white + (fbm(p * 8.0 + vec3f(3.0), 3) - 0.5) * 0.45) * mix(0.75, 1.0, white);
   var col = mix(dark, pale, clamp(white, 0.0, 1.0));
 
   // marks of a long life
@@ -172,7 +174,7 @@ fn skinAt(p: vec3f, bio: vec4f, fea0: vec4f, blend: vec4f) -> Skin {
   let r3 = rings(p + vec3f(2.0, 7.0, 1.0), 0.44, chin * 0.3);
   let ring = max(r1.x, max(r2.x * 0.85, r3.x * 0.7));
   let raked = smoothstep(0.5, 0.64, fbm(p * 0.33 + vec3f(17.0), 3));
-  let scar = max(scratches(p, 0.35, 1.0), max(scratches(p + vec3f(5.0), -0.5, 0.7), scratches(p + vec3f(8.0), 1.2, 1.4) * 0.8)) * raked;
+  let scar = max(scratches(p, 0.35, 1.0), max(scratches(p + vec3f(5.0), -0.5, 0.7), scratches(p + vec3f(8.0), 1.2, 1.4) * 0.8)) * raked * (1.0 - limb);
   let light = mix(vec3f(0.27, 0.262, 0.25), vec3f(0.06), clamp(white, 0.0, 1.0));
   col = mix(col, light, ring * 0.46);
   col = mix(col, light * 0.7, scar * 0.4);
@@ -294,12 +296,13 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
     let c1 = cross(dp2, n);
     let c2 = cross(n, dp1);
     let det = dot(dp1, c1);
-    let grad = (c1 * (rx - r0.x) + c2 * (ry - r0.x)) * sign(det);
+    // seen along the skin, relief would break into combed lines
+    let grad = (c1 * (rx - r0.x) + c2 * (ry - r0.x)) * sign(det) * smoothstep(0.04, 0.4, dot(smooth1, V));
     n = normalize(abs(det) * n - grad * 1.15);
     // grooves thinner than the picture can hold would flash as bright wires: let them lie flatter with distance
     n = normalize(mix(n, smooth1, 0.6 * smoothstep(16.0, 62.0, dist)));
     let close = 1.0 - smoothstep(14.0, 45.0, dist);
-    n = normalize(n + (vec3f(porex.a - pore.a, porey.a - pore.a, porex.r - pore.r)) * 0.3 * close);
+    n = normalize(n + (vec3f(porex.a - pore.a, porey.a - pore.a, porex.r - pore.r)) * 0.3 * close * smoothstep(0.1, 0.5, dot(smooth1, V)));
     col *= 1.0 + (pore.a - 0.5) * 0.35 * close;
     rough = clamp(rough + (pore.r - 0.5) * 0.16 * close, 0.12, 1.0);
   } else if (part == 3) {
@@ -315,7 +318,7 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
     // the eye: nearly black, a brown ring in it, always wet
     let r = uvv.x;
     let slot = length(vec2f(cos(uvv.y * 6.2832) * 0.72, sin(uvv.y * 6.2832) * 1.35)) * r;
-    col = mix(vec3f(0.07, 0.034, 0.014), vec3f(0.02, 0.014, 0.011), smoothstep(0.16, 0.26, r));
+    col = mix(vec3f(0.026, 0.015, 0.009), vec3f(0.013, 0.01, 0.009), smoothstep(0.16, 0.26, r));
     col = mix(vec3f(0.002), col, smoothstep(0.075, 0.1, slot));
     rough = 0.05;
     cavity = 1.0;

@@ -53,7 +53,7 @@ fn cloudMacro(p: vec3f, sd: f32, base: f32, shape: texture_3d<f32>, s: sampler) 
   // billows push the surface in and out; metres, positive inside
   var inner = -sd + (n1.g - 0.5) * 46.0 + (n1.a - 0.5) * 22.0 + (n2.g - 0.5) * 24.0;
   // bases are flat, and ragged underneath
-  let floorY = base + (n1.a - 0.5) * 34.0 + (n2.a - 0.5) * 26.0 + (n1.g - 0.5) * 18.0;
+  let floorY = base + 5.0 + (n1.a - 0.5) * 20.0 + (n2.a - 0.5) * 12.0 + (n1.g - 0.5) * 10.0;
   inner = min(inner, (p.y - floorY) * 0.6);
   // the hole the whale comes out of runs on toward the sun, so light pours out all round its head
   let a = p - vec3f(-58.0, 78.0, -19.0);

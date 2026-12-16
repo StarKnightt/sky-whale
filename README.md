@@ -74,6 +74,20 @@ On a touch screen the left thumb flies, the right thumb looks around, and two bu
 | `cam=eye` | With `hud=0`, holds on one moment: `opening`, `emerging`, `alongside`, `eye`, `under`, `street`, `beach`, `harbour`, `back`, `sunpath`, `fluke`, `climb`, `dive` or `ending` |
 | `q=low` / `q=high` / `q=film` | Forces a quality setting |
 
+## Ride the whale
+
+Press **R** or "ride the whale" to sit on its back, just behind the blowhole, and steer it yourself.
+
+| Computer | Phone | What it does |
+|---|---|---|
+| Mouse (click first), **A** **D**, left and right arrows | Drag sideways | Turn |
+| **W** **S**, up and down arrows | Drag down and up | Dive and climb |
+| Hold **Shift** | Hold the surge button | Surge |
+| Hold **Space** | | Glide |
+| **C** | Button | View from behind, and back |
+| **R** | Button | Get on, get off |
+
+It can't fly into the hill, the houses or the sea, and it keeps 60 fps on an RTX 4060.
 ## What is in it
 
 - **One whale, 40 m long**: 140,000 points in a single skin, a 36-bone rig, 332 barnacles, throat

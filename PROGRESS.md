@@ -3,10 +3,12 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Built and committed: everything in the brief up to the render. Critic round 1 is fixed (see below). Round 2 is out with a separate agent, looking at
-`.shots/critic2/` (made by `node tools/critic-set.mjs 2`). Next: log its report here, fix, run flight-check, world-check and the bench again, then round 3.
-If round 2 still calls the whale fake: Blender whale. If nothing major is left: write RENDER-READY.md with 6 stills from the film path and check for GO.txt every 60 s.
-After GO: `pnpm record`, stills, OG image, README (golden-line style), DONE.md, local commit. Never push.
+Critic round 2 still calls the whale's anatomy fake (the flipper's shoulder joint), so by the rule in PROMPT.md the whale is now made in Blender:
+`tools/blender/whale.py`, run with `E:\blender\blender-5.1.2-windows-x64\blender.exe --background --python tools/blender/whale.py`, writes `src/whale/whale.glb`
+(one skin, body and fins grown together, spine rig). The page then loads that glb and drives its bones from `src/whale/swim.js`.
+After that: the other round 2 points (below), flight-check, world-check, bench, then `node tools/critic-set.mjs 3` and critic round 3 with a new agent.
+When nothing major is left: RENDER-READY.md with 6 stills from the film path, then check for GO.txt every 60 s. After GO: `pnpm record`, stills, OG image, README
+(golden-line style), DONE.md, local commit. Never push.
 
 ## Declare
 - WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 36 m long, swimming through the air over it.
@@ -18,7 +20,7 @@ After GO: `pnpm record`, stills, OG image, README (golden-line style), DONE.md, 
 
 ## Whale: how it is made
 - Rule from Prasen (added after start): three.js first, code only. If the separate critic still says the whale looks fake (shape, anatomy, skin or swimming) after critic round 2, make it in Blender headless with my own python script and export a glb. Everything else stays code. Say in PROGRESS.md and DONE.md which way was used.
-- Now: three.js code (`src/whale/`), built. Waiting for the critic.
+- Rounds 1 and 2 were judged on a three.js-only whale. Round 2 said: shape, skin and swimming convincing, anatomy fake (shoulder joint). So the rule applies: Blender.
 
 ## World plan (metres, x east, y up, z south to the sea)
 - hill rises to the north (-z), quay near z = 40, beach to the east, headland to the west, breakwater and lighthouse curling out from the east side of the harbour.
@@ -52,3 +54,11 @@ Mountains: three-plane rock with beds and cracks, spurs, broken-up crags, much d
 ragged base. Cirrus torn and a third as strong. Roof tiles in straight lanes, turret lanes run to the top. Wisps are curling threads. Wall paint calmer.
 Cameras: eye pass at 12 m, under/street aimed up at the whole whale, beach and harbour raised so the flukes show flat, dive twice as close.
 After it: flight-check PASS (nearest wall 2 m, whale 9.7 m, nearest flyer 21.3 m), world-check nothing to fix, at most 14.3 ms a frame at 1080p, ui-check and lock-check pass.
+
+### Round 2 (new separate agent, `.shots/critic2/`)
+Whale: shape convincing, anatomy FAKE (flipper lies on the body like a pipe, no shoulder), skin convincing at drone distance, swimming convincing. Clouds: no pixelation, speckle or banding.
+MAJOR: 1 near clouds read as brown smoke: blurry inside, fat cream edge that stops abruptly, dripping undersides. 2 the shoulder joint. 3 smooth felt hillsides with round bushes behind the head (3-8 s).
+MINOR: 4 lighthouse platform like a vinyl record. 5 vapour trails like contrails, small V splinters at their ends. 6 belly grooves thin and wobbly. 7 black seam down the back. 8 fluke tips hair-thin.
+9 foil shine at 6 s. 10 boat drives into the pier at 22 s. 11 brick pattern on breakwater boulders. 12 tile ends floating off an eave at 14 s. 13 cirrus like fingerprints. 14 headland cliff like clay, house without footing.
+15 far backlit clouds like cut paper. 16 straight sides on bright water patches, second horizon line. 17 fringe on the sail, white disc gulls, everyone on the beach stands, huge leaves.
+Motion: head too rigid, flukes should tip their back edge against the stroke. Weak pictures: 14, 05, 13, 08.

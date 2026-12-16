@@ -5,12 +5,12 @@ import { wgslFn, texture, sampler, attribute, varying } from 'three/tsl';
 import { U } from '../core/uniforms.js';
 import { noise2, smoothstep, clamp } from '../core/math.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
-import { poseAt, finPointWorld, bodyPoint, LAP } from './swim.js';
+import { poseAt, finPointWorld, flukePointWorld, LAP } from './swim.js';
 
-// where each trail starts: flipper (side, share along it) or a point on the body (share, up, right)
+// where each trail starts: flipper (side, share along it) or fluke (side, share along it, share of the body's length)
 const SOURCES = [
   { fin: 0, a: 0.98, w: 1 }, { fin: 1, a: 0.98, w: 1 }, { fin: 0, a: 0.7, w: 0.6 }, { fin: 1, a: 0.78, w: 0.6 },
-  { body: [0.985, 0.1, 5.9], w: 1 }, { body: [0.985, 0.1, -5.9], w: 1 }, { body: [0.975, 0.1, 3.6], w: 0.6 }, { body: [0.975, 0.1, -2.9], w: 0.6 },
+  { fluke: [1, 0.97, 1.095], w: 1 }, { fluke: [-1, 0.97, 1.095], w: 1 }, { fluke: [1, 0.55, 1.045], w: 0.6 }, { fluke: [-1, 0.5, 1.04], w: 0.6 },
 ];
 const N = 64, AGE = 3.6, GRID = 0.06;
 
@@ -72,7 +72,7 @@ export class Wisps {
     let row = this.cache.get(k);
     if (!row) {
       const pose = poseAt(k * GRID, this.pose);
-      row = SOURCES.map((s) => (s.body ? bodyPoint(pose, ...s.body) : finPointWorld(pose, s.fin, s.a, -0.6)));
+      row = SOURCES.map((s) => (s.fluke ? flukePointWorld(pose, ...s.fluke) : finPointWorld(pose, s.fin, s.a, -0.6)));
       this.cache.set(k, row);
       if (this.cache.size > 600) this.cache.delete(this.cache.keys().next().value);
     }

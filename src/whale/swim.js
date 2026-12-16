@@ -1,7 +1,7 @@
 // How the whale moves: one closed path over the bay, and the beat that runs down its body. All of it is a pure
 // function of time, so the film, the recorder, the sound and everything that reacts to the whale agree.
 import * as THREE from 'three/webgpu';
-import { LENGTH, FIN } from './anatomy.js';
+import { LENGTH, FIN, FLUKE } from './anatomy.js';
 import { clamp, smoothstep, noise2 } from '../core/math.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -55,7 +55,7 @@ const rollAt = (t) => {
 /** Height of the travelling wave at share s of the body. */
 function wave(s, t) {
   const p = beat(t), e = effort(t);
-  const amp = (0.016 * Math.exp(-s * 5) + 0.005 + 0.094 * Math.pow(Math.max(0, s - 0.12) / 0.88, 2.2)) * LENGTH;
+  const amp = (0.027 * Math.exp(-s * 4.4) + 0.004 + 0.094 * Math.pow(Math.max(0, s - 0.12) / 0.88, 2.2)) * LENGTH;
   return amp * e * Math.sin(p - s * 3.5);
 }
 
@@ -93,8 +93,8 @@ export function poseAt(t, out = null) {
     m4.makeBasis(fwd, up, right);
     pose.nodes[i].quat.setFromRotationMatrix(m4);
   }
-  // the flukes hinge at the end of the stock and lag behind the stroke
-  const hinge = 0.44 * effort(t) * Math.sin(beat(t) - 3.3 + 0.9);
+  // the flukes hinge at the end of the stock: the air holds their back edge, so it is up on the way down and down on the way up
+  const hinge = 0.2 * effort(t) * Math.sin(beat(t) - 5.6);
   const first = Math.round((0.925 / S_MAX) * (NODES - 1));
   for (let i = first + 1; i < NODES; i++) {
     const k = smoothstep(0.925, 0.985, (i / (NODES - 1)) * S_MAX);
@@ -142,13 +142,26 @@ export function finQuat(fin, out = new THREE.Quaternion()) {
   return out.setFromEuler(new THREE.Euler(fin.droop, -fin.sweep, 0, 'YXZ')).multiply(q1.setFromAxisAngle(V(0, 0, 1), fin.pitch));
 }
 
+const AXIS_X = V(1, 0, 0), AXIS_Z = V(0, 0, 1), ONE = V(1, 1, 1), m5 = new THREE.Matrix4();
+/** Frame of the right flipper at share a of its length, seen from the spine at the shoulder: it bends and twists toward the tip. */
+export function finFrame(fin, a, out = new THREE.Matrix4()) {
+  const len = FIN.length * LENGTH;
+  out.compose(V(0, FIN.y * LENGTH, FIN.z * LENGTH), finQuat(fin), ONE);
+  const q = new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.atan(fin.flex * a)).multiply(q1.setFromAxisAngle(AXIS_Z, (-0.35 * fin.pitch - 0.1) * a * a));
+  return out.multiply(m5.compose(V(0, -fin.flex * a * a * len * 0.5, a * len), q, ONE));
+}
+
 /** World position along a flipper: a = 0 at the shoulder, 1 at the tip. c: metres forward of its middle line. */
 export function finPointWorld(pose, k, a, c = 0, out = V(0, 0, 0)) {
-  const fin = pose.fins[k], len = FIN.length * LENGTH, z = a * len;
-  out.set(c, -fin.flex * a * a * len * 0.5, z).applyQuaternion(finQuat(fin));
-  out.y += FIN.y * LENGTH;
-  out.z += FIN.z * LENGTH;
-  out.z *= fin.side;
+  out.set(c, 0, 0).applyMatrix4(finFrame(pose.fins[k], a));
+  out.z *= pose.fins[k].side;
   const f = spine(pose, FIN.s, { pos: V(0, 0, 0), quat: new THREE.Quaternion() });
   return out.applyQuaternion(f.quat).add(f.pos);
+}
+
+/** World position on a fluke: side 1 right, -1 left; u = 0 at the stock, 1 at the tip; s = share of the body's length behind the snout. */
+export function flukePointWorld(pose, side, u, s, out = V(0, 0, 0)) {
+  const span = FLUKE.span * LENGTH, f = spine(pose, FLUKE.s, { pos: V(0, 0, 0), quat: new THREE.Quaternion() });
+  const bow = 0.07 * Math.sin(u * Math.PI * 0.8) - 0.13 * u ** 3;
+  return out.set((FLUKE.s - s) * LENGTH, (bow + pose.flex * u * u) * span, side * u * span).applyQuaternion(f.quat).add(f.pos);
 }

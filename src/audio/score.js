@@ -3,7 +3,9 @@
 import * as THREE from 'three/webgpu';
 import { Soundscape } from './soundscape.js';
 import { cameraAt, FILM_LENGTH } from '../film/camera.js';
-import { pathAt, travel } from '../whale/swim.js';
+import { swim, FILM } from '../whale/swim.js';
+import { RideSound, hearRide, strokes } from './ride.js';
+import { viewAt } from '../ride/camera.js';
 import { LENGTH } from '../whale/anatomy.js';
 import { TOWER } from '../world/town.js';
 import { shoreZ, groundHeight, BREAKWATER } from '../world/land.js';
@@ -22,16 +24,16 @@ export function hear(pose, p, reach) {
 
 const heart = new THREE.Vector3();
 /** The whale's chest, where its voice comes from. */
-const chest = (t) => pathAt(travel(t) - 0.25 * LENGTH, heart);
+const chest = (t, by = FILM) => by.path(by.travel(t) - 0.25 * LENGTH, heart);
 
 /** What surrounds a listener at `pose` moving at `speed` m/s, at film time t. */
-export function listen(pose, speed, t) {
+export function listen(pose, speed, t, by = FILM) {
   const p = pose.pos;
   const over = p.y - Math.max(0, groundHeight(p.x, p.z));
   // how much town there is around, and how near its streets
   const town = smoothstep(150, 60, Math.abs(p.x + 25)) * smoothstep(75, 20, p.z) * smoothstep(-160, -60, p.z);
   const shore = clamp(1 - Math.max(0, shoreZ(p.x) - p.z) / 120);
-  const w = hear(pose, chest(t), 95);
+  const w = hear(pose, chest(t, by), 95);
   return {
     speed: clamp(speed / 26),
     gust: noise2(t * 0.7, 4.2),
@@ -105,23 +107,58 @@ export function renderSoundtrack(sampleRate = 44100) {
   track ??= (async () => {
     const ctx = new OfflineAudioContext(2, Math.ceil(FILM_LENGTH * sampleRate), sampleRate);
     schedule(new Soundscape(ctx));
-    const buf = await ctx.startRendering();
-    // levelled a little at a time: the film may already be playing, and one long pass would hold up a frame
-    const sides = [buf.getChannelData(0), buf.getChannelData(1)], STRIDE = 1 << 18;
-    const inSteps = async (fn) => {
-      for (const d of sides) for (let a = 0; a < d.length; a += STRIDE) {
-        fn(d, a, Math.min(d.length, a + STRIDE));
-        await new Promise((r) => setTimeout(r));
-      }
-    };
-    let peak = 0;
-    await inSteps((d, a, b) => { for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(d[i])); });
-    const k = 0.89 / Math.max(peak, 0.2);
-    await inSteps((d, a, b) => { for (let i = a; i < b; i++) d[i] *= k; });
-    console.log(`[audio] soundtrack ${buf.duration.toFixed(1)} s, peak before level ${peak.toFixed(2)}`);
-    return buf;
+    return level(await ctx.startRendering());
   })();
   return track;
+}
+
+/** Brings a finished track up to full level. */
+async function level(buf) {
+  // a little at a time: the film may already be playing, and one long pass would hold up a frame
+  const sides = [buf.getChannelData(0), buf.getChannelData(1)], STRIDE = 1 << 18;
+  const inSteps = async (fn) => {
+    for (const d of sides) for (let a = 0; a < d.length; a += STRIDE) {
+      fn(d, a, Math.min(d.length, a + STRIDE));
+      await new Promise((r) => setTimeout(r));
+    }
+  };
+  let peak = 0;
+  await inSteps((d, a, b) => { for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(d[i])); });
+  const k = 0.89 / Math.max(peak, 0.2);
+  await inSteps((d, a, b) => { for (let i = a; i < b; i++) d[i] *= k; });
+  console.log(`[audio] soundtrack ${buf.duration.toFixed(1)} s, peak before level ${peak.toFixed(2)}`);
+  return buf;
+}
+
+/** The scripted ride (ride/clip.js) as it sounds from the whale's back. `alarms`: [second, loudness, pan] of gulls flown through. */
+export async function renderRideSound(ride, length, sampleRate, alarms = []) {
+  const ctx = new OfflineAudioContext(2, Math.ceil(length * sampleRate), sampleRate);
+  const s = new Soundscape(ctx), back = new RideSound(s), rand = rng(815), surf = new THREE.Vector3();
+  const at = (t) => viewAt(ride, Math.min(length, Math.max(0, t)));
+  let beats = strokes(ride, 0), deep = ride.wet(0) > 0.5;
+  for (let t = 0; t < length; t += 0.05) {
+    const st = listen(at(t), ride.speed(t), t, ride), r = hearRide(ride, t, st);
+    s.set(st, t);
+    back.set(r, t);
+    const n = strokes(ride, t);
+    if (n !== beats) back.stroke(t, ride.effort(t) / 1.4);
+    beats = n;
+    if (deep && r.cloud < 0.4) back.burst(t, r.v);
+    deep = r.cloud > (deep ? 0.4 : 0.75);
+  }
+  for (const [t, long, loud, kind] of [[0.3, 3.6, 0.8, 1], [7.6, 4.4, 0.9, 0], [14.6, 3.4, 0.7, 2], [21.4, 5.2, 1, 1], [26.4, 2.5, 0.6, 0]]) s.song(t, Math.min(long, length - t - 0.2), loud, 0, kind);
+  for (let i = 0; i < 3; i++) { const t = 2.9 + i * 2.15, h = hear(at(t), BELL, 210); s.bell(t, 0.03 + h.near * 0.2, h.pan * 0.7); }
+  for (const [t, loud, pan] of alarms) back.alarm(t, loud, pan);
+  for (let t = 3; t < length - 3; t += 1.6 + rand() * 2.6) s.gull(t, 0.02 + rand() * 0.05, rand() * 1.8 - 0.9, 0.85 + rand() * 0.4);
+  for (let t = 8; t < 24; t += 1.5 + rand() * 1.6) {
+    const q = BREAKWATER[(rand() * BREAKWATER.length) | 0], h = hear(at(t), surf.set(q[0], 2, q[1]), 130);
+    s.crash(t, h.near * 0.8, h.pan, 1.2);
+  }
+  s.master.gain.setValueAtTime(0, 0);
+  s.master.gain.linearRampToValueAtTime(0.9, 0.3);
+  s.master.gain.setValueAtTime(0.9, length - 1.6);
+  s.master.gain.linearRampToValueAtTime(0, length - 0.02);
+  return level(await ctx.startRendering());
 }
 
 /** 16-bit WAV bytes of an AudioBuffer, for the recorder. */
@@ -154,15 +191,34 @@ export function liveEars(ctx, output) {
   const s = new Soundscape(ctx, output);
   const last = new THREE.Vector3(), surf = new THREE.Vector3();
   let primed = false, speed = 0;
+  let back = null, beats = 0, deep = false, hush = 0; // on the whale's back
   const next = { set: 0, gull: 0, crash: 0, song: ctx.currentTime + 2.5, bell: ctx.currentTime + 14 };
   return {
     sound: s,
-    update(pose, t, dt) {
+    /** `ride`: the whale you are sitting on, if you are. `gulls`: what has just been startled (life/birds.js). */
+    update(pose, t, dt, ride = null, gulls = null) {
       const now = ctx.currentTime;
       if (primed && dt > 0) speed += (Math.min(60, pose.pos.distanceTo(last) / dt) - speed) * Math.min(1, dt * 4);
       last.copy(pose.pos);
       primed = true;
-      const st = listen(pose, speed + 2, t);
+      const st = listen(pose, ride ? 0 : speed + 2, t, swim.by);
+      if (ride) {
+        back ??= new RideSound(s);
+        const r = hearRide(ride, t, st), n = strokes(ride, t);
+        if (now >= next.set) back.set(r, now, 0.12);
+        if (n > beats && hush === 0) back.stroke(now + 0.02, ride.effort(t) / 1.4);
+        beats = n;
+        if (deep && r.cloud < 0.4) back.burst(now + 0.4, r.v);
+        deep = r.cloud > (deep ? 0.4 : 0.75);
+        if (gulls?.loud > 0.45 && now > (next.alarm ?? 0)) {
+          back.alarm(now + 0.03, gulls.loud, hear(pose, gulls.at, 120).pan);
+          next.alarm = now + 2.2;
+        }
+        hush = 0;
+      } else if (back && hush < 30) {
+        back.set({ v: 0, gust: 0, cloud: 0, stroke: 0, hold: 0 }, now, 0.5);
+        hush++;
+      }
       if (now >= next.set) { s.set(st, now, 0.2); next.set = now + 0.08; }
       if (now >= next.gull) {
         s.gull(now + 0.05, 0.024 + Math.random() * 0.07, Math.random() * 1.8 - 0.9, 0.85 + Math.random() * 0.35);
@@ -175,7 +231,7 @@ export function liveEars(ctx, output) {
         next.crash = now + 2.6 + Math.random() * 2.8;
       }
       if (now >= next.song) {
-        const long = 3.4 + Math.random() * 2.6, h = hear(pose, chest(t), 420);
+        const long = 3.4 + Math.random() * 2.6, h = hear(pose, chest(t, swim.by), 420);
         s.song(now + 0.05, long, 0.3 + 0.7 * h.near, h.pan * 0.6, (Math.random() * 3) | 0);
         next.song = now + long + 3 + Math.random() * 7;
       }

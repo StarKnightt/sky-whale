@@ -191,6 +191,8 @@ export function buildBoats(material) {
     meshes,
     /** The two working boats, for their wakes and the gulls behind them. */
     working: under.slice(0, 2),
+    /** The ones under sail, whose masts stand highest. */
+    sails: under.filter((_, i) => UNDERWAY[i][4] === 'sail'),
     update(t, wakes) {
       for (const { mesh, motion } of boats) {
         const s = motion(t);

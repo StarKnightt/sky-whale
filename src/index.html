@@ -53,14 +53,24 @@
   #track i { display: block; height: 100%; background: #fff; transform-origin: left; }
   #clock { font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
 
-  #free { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; padding: 0 16px max(18px, calc(env(safe-area-inset-bottom) + 8px)); }
-  #hint { margin: 0; padding: 6px 16px; text-align: center; transition: opacity .6s; max-width: 620px; border-radius: 18px; background: rgba(12, 30, 38, .46); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  #hint.gone { opacity: 0; }
-  #locktip { margin: 0; padding: 6px 14px; font-size: 13px; border-radius: 999px; background: rgba(12, 30, 38, .46); border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #free, #ride { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; padding: 0 16px max(18px, calc(env(safe-area-inset-bottom) + 8px)); }
+  .hint { margin: 0; padding: 6px 16px; text-align: center; transition: opacity .6s; max-width: 620px; border-radius: 18px; background: rgba(12, 30, 38, .46); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .hint.gone { opacity: 0; }
+  .tip { margin: 0; padding: 6px 14px; font-size: 13px; border-radius: 999px; background: rgba(12, 30, 38, .46); border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   #lift { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 176px); display: none; flex-direction: column; gap: 10px; }
   @media (orientation: landscape) { #lift { bottom: calc(env(safe-area-inset-bottom) + 86px); } }
   #lift button { width: 52px; min-height: 52px; padding: 0; touch-action: none; }
   @media (pointer: coarse) { #lift.on { display: flex; } }
+
+  /* the bottom of the picture is the whale's head: what there is to read goes to the top */
+  #ride { justify-content: flex-start; padding-top: max(18px, calc(env(safe-area-inset-top) + 8px)); }
+  #ride .row { margin-top: auto; transition: opacity .6s; }
+  #ride.idle .row { opacity: 0; }
+  #surge { display: none; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 140px); width: 92px; height: 92px; padding: 0 12px; white-space: normal; line-height: 1.25; touch-action: none; }
+  #surge.on { background: rgba(255, 243, 221, .9); color: #10242c; }
+  @media (orientation: landscape) { #surge { bottom: calc(env(safe-area-inset-bottom) + 86px); } }
+  @media (pointer: coarse) { #surge { display: block; } }
+  @media (max-width: 480px) { #toride { display: none; } #free .row, #ride .row { gap: 8px; } #free .row button, #ride .row button { padding: 0 14px; } #free .row .round, #ride .row .round { padding: 0; } }
 
   #fallback { position: fixed; inset: 0; background: #0e2530; }
   #fallback video { object-fit: contain; }
@@ -82,6 +92,7 @@
   <p>one minute, one take. turn your sound on.</p>
   <div class="row">
     <button id="play" class="primary"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.500z"/></svg>play</button>
+    <button id="mount">ride the whale</button>
     <button id="skip">fly it yourself</button>
   </div>
 </div>
@@ -92,15 +103,17 @@
     <div id="track" aria-label="seek"><div><i></i></div></div>
     <span id="clock">0:00</span>
     <button class="round mute" aria-label="sound"></button>
+    <button id="toride">ride</button>
     <button id="tofree">fly</button>
   </div>
 </div>
 
 <div id="free" class="screen shade" hidden>
-  <p id="locktip" hidden>click to steer with the mouse</p>
-  <p id="hint"></p>
+  <p id="locktip" class="tip" hidden>click to steer with the mouse</p>
+  <p id="hint" class="hint"></p>
   <div class="row">
-    <button id="whale" class="primary">fly next to the whale</button>
+    <button id="toback" class="primary">ride the whale</button>
+    <button id="whale">fly next to the whale</button>
     <button id="again">watch the film</button>
     <button class="round mute" aria-label="sound"></button>
   </div>
@@ -108,6 +121,18 @@
     <button id="up" aria-label="climb">▲</button>
     <button id="down" aria-label="descend">▼</button>
   </div>
+</div>
+
+<div id="ride" class="screen shade" hidden>
+  <p id="ridehint" class="hint"></p>
+  <p id="ridetip" class="tip" hidden>click to steer with the mouse</p>
+  <div class="row">
+    <button id="off">get off</button>
+    <button id="chase">look from behind</button>
+    <button id="ridefilm">watch the film</button>
+    <button class="round mute" aria-label="sound"></button>
+  </div>
+  <button id="surge">hold to surge</button>
 </div>
 
 <div id="fallback" hidden>

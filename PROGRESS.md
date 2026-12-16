@@ -113,3 +113,17 @@ Film: 3,480 frames, 48.2 minutes, no errors. No black or frozen frames, and the 
 Then: five stills, social image, moving preview, new poster, link preview tags. Two stutters fixed in the sound code (about 155 ms after play, about 130 ms when the film hands over to free flight):
 the soundtrack is levelled in small steps and free flight reuses the film's noise loops. Old and new soundtrack differ no more than two renders of the same build do.
 Final build: at most 13.3 ms a frame at 1080p (t=4), 150 fps on average played through, ui-check and lock-check pass, works from a sub-folder, from disk and without WebGPU.
+
+# Ride the whale (PROMPT-ride.md)
+Built: `src/ride/` (the animal's weight, the two cameras, what it may not fly into, what it scatters, the pilot, the clip), `src/audio/ride.js`, close-up skin for the part you sit on.
+The film is not touched: nine film frames compared with the committed build are the same to the last bit, and the soundtrack differs by no more than two renders of one build do.
+Checks: `node tools/ride-check.mjs` (ten rides flown straight at hills, sea, roofs and the edge, plus a visitor on desktop and phone), `node tools/audio-check.mjs --ride`, `node tools/record.mjs --ride`.
+
+## Critic rounds, ride
+### Round 1 (separate agent, `node tools/ride-critic.mjs 1` -> `.shots/ride-critic1/`): "mostly yes", 7/10
+MAJOR
+- Flippers flick in and out like a bird's and flap together in a surge. FIXED: they reach forward over about two seconds, stay as long as it leans, go back slowly, and lie along the body in a surge.
+- Black zebra stripes crawl over distant roofs. FIXED in ride mode: tile rows thinner than a pixel melt into their average. (The same stripes are in the film and free flight, left alone because those must stay as they are.)
+MINOR, fixed: skin dry as clay coming out of the cloud, hardly any rise and fall with the beat, tail cut off in the view from behind, back pure black on climbs.
+MINOR, left: nobody visible riding, boxy corners on some clouds, near-black harbour water, plain hillside houses, little passing by high over open sea (tried drifting shreds of vapour, looked like dirt, taken out).
+Found by me: the clip ended in the grey side of the cloud, now it climbs along the sunlit edge and into the gold.

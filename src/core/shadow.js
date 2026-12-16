@@ -77,7 +77,10 @@ export class TownShadow extends Map {
 
 // With the sun this low the whale's true shadow lands 150 m away on the far hills. For what lies under it the light is
 // taken steeper, from the same side, so the shadow crosses the roofs it is flying over.
-const STEEP = new THREE.Vector3(SUN_V.x, 0, SUN_V.z).normalize().multiplyScalar(Math.cos(1.0)).setY(Math.sin(1.0));
+const slant = (a) => new THREE.Vector3(SUN_V.x, 0, SUN_V.z).normalize().multiplyScalar(Math.cos(a)).setY(Math.sin(a));
+const STEEP = slant(1.0);
+/** From its back that shadow would hide under its belly. Flown low, the truer, longer one runs over the roofs beside you. */
+const LONG = slant(0.68);
 
 export class WhaleShadow extends Map {
   /** `ground`: the shadow on the world below. Otherwise the true one, for the whale itself and the air round it. */
@@ -88,9 +91,9 @@ export class WhaleShadow extends Map {
   }
 
   /** `centre` is the middle of the whale; the map reaches far enough behind it to cover the ground below. */
-  render(centre) {
+  render(centre, ridden = false) {
     const cam = this.camera, R = 32;
-    cam.position.copy(centre).addScaledVector(this.dir, 60);
+    cam.position.copy(centre).addScaledVector(ridden && this.dir !== SUN_V ? LONG : this.dir, 60);
     cam.lookAt(centre);
     cam.left = cam.bottom = -R;
     cam.right = cam.top = R;

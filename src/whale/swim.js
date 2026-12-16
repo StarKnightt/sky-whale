@@ -1,5 +1,6 @@
-// How the whale moves: one closed path over the bay, and the beat that runs down its body. All of it is a pure
-// function of time, so the film, the recorder, the sound and everything that reacts to the whale agree.
+// How the whale moves: the path its snout takes, and the beat that runs down its body. All of it is a function of time,
+// so the film, the recorder, the sound and everything that reacts to the whale agree. Left to itself it swims one
+// closed path over the bay (that is the film); while someone rides it, `swim.by` is the ride instead (ride/flight.js).
 import * as THREE from 'three/webgpu';
 import { LENGTH, FIN, FLUKE } from './anatomy.js';
 import { clamp, smoothstep, noise2 } from '../core/math.js';
@@ -36,6 +37,12 @@ const beat = (t) => (Math.PI * 2 * t) / 6.4 + 0.5 * Math.sin(t * 0.23) + 1.1;
 /** Strong strokes, then a glide. */
 const effort = (t) => 0.72 + 0.28 * Math.sin(t * 0.31 + 0.7) + 0.12 * Math.sin(t * 0.127 + 2);
 
+/** How deep in cloud its fins and tail were at time t, 0..1: full of it as it leaves the bank and again as it dives. */
+const wet = (t) => {
+  const tl = ((t % LAP) + LAP) % LAP;
+  return Math.max(1 - smoothstep(1, 6.5, tl), smoothstep(LAP - 5, LAP, tl), 0.7 * smoothstep(47.5, 53, tl) * (1 - smoothstep(62, 70, tl)));
+};
+
 export const NODES = 40;
 export const S_MAX = 1.06;
 const UP = V(0, 1, 0);
@@ -52,9 +59,13 @@ const rollAt = (t) => {
   return clamp((sum / 5) * 17, -0.42, 0.42) + 0.1 * Math.sin(t * 0.43 + 1) + 0.04 * Math.sin(t * 0.97);
 };
 
+/** The whale left to itself, as everybody sees it in the film. */
+export const FILM = { travel, path: pathAt, tangent: tangentAt, beat, effort, roll: rollAt, wet };
+/** Who decides how the whale moves right now. Whatever looks at the living whale asks `swim.by`. */
+export const swim = { by: FILM };
+
 /** Height of the travelling wave at share s of the body. */
-function wave(s, t) {
-  const p = beat(t), e = effort(t);
+function wave(s, p, e) {
   const amp = (0.027 * Math.exp(-s * 4.4) + 0.004 + 0.094 * Math.pow(Math.max(0, s - 0.12) / 0.88, 2.2)) * LENGTH;
   return amp * e * Math.sin(p - s * 3.5);
 }
@@ -62,14 +73,14 @@ function wave(s, t) {
 const q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4();
 
 /** Everything the skeleton needs at time t. `nodes[i]` = { pos, quat } from the snout to just past the flukes. */
-export function poseAt(t, out = null) {
+export function poseAt(t, out = null, by = swim.by) {
   const pose = out || { nodes: Array.from({ length: NODES }, () => ({ pos: V(0, 0, 0), quat: new THREE.Quaternion() })), fins: [{}, {}], flex: 0, roll: 0 };
-  const d = travel(t);
-  const mid = pathAt(d - 0.36 * LENGTH), dir = tangentAt(d - 0.36 * LENGTH);
+  const d = by.travel(t), phase = by.beat(t), strength = by.effort(t);
+  const mid = by.path(d - 0.36 * LENGTH), dir = by.tangent(d - 0.36 * LENGTH);
   const raw = [];
   for (let i = 0; i < NODES; i++) {
     const s = (i / (NODES - 1)) * S_MAX;
-    const along = pathAt(d - s * LENGTH);
+    const along = by.path(d - s * LENGTH);
     // the body follows its path but is stiffer than a snake
     const straight = mid.clone().addScaledVector(dir, (0.36 - s) * LENGTH);
     raw.push(straight.lerp(along, 0.62));
@@ -80,8 +91,8 @@ export function poseAt(t, out = null) {
     const fwd = a.clone().sub(b).normalize();
     // the roll starts at the head and runs down the body
     const right = fwd.clone().cross(UP).normalize();
-    const up = right.clone().cross(fwd).normalize().applyAxisAngle(fwd, rollAt(t - s * 1.5));
-    pose.nodes[i].pos.copy(raw[i]).addScaledVector(up, wave(s, t));
+    const up = right.clone().cross(fwd).normalize().applyAxisAngle(fwd, by.roll(t - s * 1.5));
+    pose.nodes[i].pos.copy(raw[i]).addScaledVector(up, wave(s, phase, strength));
     pose.nodes[i].up = up;
   }
   for (let i = 0; i < NODES; i++) {
@@ -94,7 +105,7 @@ export function poseAt(t, out = null) {
     pose.nodes[i].quat.setFromRotationMatrix(m4);
   }
   // the flukes hinge at the end of the stock: the air holds their back edge, so it is up on the way down and down on the way up
-  const hinge = 0.2 * effort(t) * Math.sin(beat(t) - 5.6);
+  const hinge = 0.2 * strength * Math.sin(phase - 5.6);
   const first = Math.round((0.925 / S_MAX) * (NODES - 1));
   for (let i = first + 1; i < NODES; i++) {
     const k = smoothstep(0.925, 0.985, (i / (NODES - 1)) * S_MAX);
@@ -103,10 +114,10 @@ export function poseAt(t, out = null) {
     const step = (S_MAX / (NODES - 1)) * LENGTH;
     pose.nodes[i].pos.copy(pose.nodes[i - 1].pos).addScaledVector(V(1, 0, 0).applyQuaternion(pose.nodes[i].quat), -step);
   }
-  pose.flex = -0.27 * effort(t) * Math.sin(beat(t) - 3.3 + 1.5);
+  pose.flex = -0.27 * strength * Math.sin(phase - 3.3 + 1.5);
 
   // flippers: held out and back, drooping, trimming the turn, each with its own slow life
-  const roll = rollAt(t - 0.4), bob = Math.sin(beat(t) - 0.9);
+  const roll = by.roll(t - 0.4), bob = Math.sin(phase - 0.9);
   for (let k = 0; k < 2; k++) {
     const side = k ? -1 : 1;
     const idle = (noise2(t * 0.21 + k * 17.3, 3.1) - 0.5) * 2, slow = (noise2(t * 0.11 + k * 9.1, 7.7) - 0.5) * 2;
@@ -115,10 +126,11 @@ export function poseAt(t, out = null) {
     fin.droop = 0.52 + 0.16 * bob + 0.26 * slow - steer * 0.55;
     fin.sweep = 0.48 + 0.2 * idle + steer * 0.35 + 0.1 * Math.sin(t * 0.37 + k * 2);
     fin.pitch = 0.05 + 0.15 * bob + 0.18 * slow;
-    fin.flex = 0.2 - 0.17 * Math.sin(beat(t) - 1.7) + 0.06 * idle;
+    fin.flex = 0.2 - 0.17 * Math.sin(phase - 1.7) + 0.06 * idle;
     fin.side = side;
   }
-  pose.roll = rollAt(t);
+  by.fins?.(pose.fins, t);
+  pose.roll = by.roll(t);
   return pose;
 }
 

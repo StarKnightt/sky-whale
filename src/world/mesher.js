@@ -184,7 +184,7 @@ export class Mesher {
 
 const builtShade = wgslFn(/* wgsl */`
 fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam: vec3f, hmap: texture_2d<f32>,
-  nz: texture_2d<f32>, sr: sampler, dome: texture_2d<f32>, ssky: sampler,
+  nz: texture_2d<f32>, sr: sampler, dome: texture_2d<f32>, ssky: sampler, ride: f32,
   smat: mat4x4f, smap: texture_depth_2d, sh: sampler_comparison, wmat: mat4x4f, wmap: texture_depth_2d, vol: texture_3d<f32>, sv: sampler) -> vec4f {
   let tint = tint4.rgb;
   let kind = info.x;
@@ -199,6 +199,9 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
   let by = textureSample(nz, sr, uvv * 0.61 + shift * 3.0 + vec2f(0.0, 0.012));
   let leafN = textureSample(nz, sr, uvv * 1.7 + shift * 9.0);
   let cobN = textureSample(nz, sr, uvv * 0.34);
+  // metres of surface under one pixel, each way. From the whale's back whole roofs go by at the distance where a row of
+  // tiles is thinner than that, and rows beating against pixels crawl as black stripes: there they melt into their average.
+  let foot = vec2f(length(vec2f(dpdx(uvv.x), dpdy(uvv.x))), length(vec2f(dpdx(uvv.y), dpdy(uvv.y))));
 
   let toEye = cam - wp;
   let dist = length(toEye);
@@ -258,6 +261,8 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     let jy0 = uvv.y * 2.7 + (n1.a - 0.5) * 0.3;
     let jy = jy0 + (fract(sin(floor(jx) * 91.7) * 4375.85) - 0.5) * 0.34;
     let id = floor(vec2f(jx, jy));
+    let fx = 1.0 - ride * smoothstep(0.2, 0.46, foot.x * 4.2);
+    let fy = 1.0 - ride * smoothstep(0.2, 0.46, foot.y * 2.7);
     let lane = fract(jx);
     let row = fract(jy);
     let r = fract(sin(dot(id, vec2f(12.9898, 78.233))) * 43758.5453);
@@ -266,7 +271,7 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     c = mix(c, tint * vec3f(0.74, 0.68, 0.68), step(0.6, r));
     c = mix(c, mix(tint, vec3f(0.5, 0.31, 0.18), 0.55), step(0.82, r));
     c = mix(c, mix(tint, vec3f(0.42, 0.34, 0.25), 0.65), step(0.94, r));
-    col = mix(tint * 0.86, c * (0.82 + 0.3 * r2), near);
+    col = mix(tint * 0.86, c * (0.82 + 0.3 * r2), near * fx * fy);
     // whole patches replaced or sooted
     col *= mix(vec3f(1.0), vec3f(1.3, 1.05, 0.8), smoothstep(0.6, 0.64, n4.g) * 0.4);
     col *= 0.7 + 0.55 * n1.r;
@@ -276,8 +281,8 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     let lip = 1.0 - smoothstep(0.0, 0.24, row);
     // half-round barrels: the crowns catch the sky, the valleys between them hardly see it
     let barrel = cos((lane - 0.5) * 3.14159);
-    col *= mix(1.0, 0.3 + 0.86 * pow(barrel, 0.75), near) * (1.0 - lip * 0.55 * near);
-    n = normalize(n + T * sin((lane - 0.5) * 3.14159) * 1.15 * near + B * (row - 0.5) * 0.35 * near - (T * grain.x + B * grain.y) * 0.8 * near);
+    col *= mix(1.0, mix(0.87, 0.3 + 0.86 * pow(barrel, 0.75), fx), near) * (1.0 - mix(0.12, lip, fy) * 0.55 * near);
+    n = normalize(n + T * sin((lane - 0.5) * 3.14159) * 1.15 * near * fx + B * (row - 0.5) * 0.35 * near * fy - (T * grain.x + B * grain.y) * 0.8 * near);
   } else if (m == 3) {
     // old paint on boards, scoured back to grey wood
     let plank = fract(uvv.x * 5.5);
@@ -288,7 +293,7 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     // louvred shutter (uv: 0..1 across, metres up): stiles, a rail every so often, tilted slats between them
     let stile = 1.0 - smoothstep(0.1, 0.13, min(uvv.x, 1.0 - uvv.x));
     let rail = 1.0 - smoothstep(0.05, 0.062, abs(fract(uvv.y / 0.74 + 0.07) - 0.07) * 0.74);
-    let close = 1.0 - smoothstep(22.0, 62.0, dist);
+    let close = (1.0 - smoothstep(22.0, 62.0, dist)) * (1.0 - ride * smoothstep(0.2, 0.46, foot.y * 15.0));
     let slat = fract(uvv.y * 15.0);
     let face = mix(0.74, mix(0.34, 1.12, smoothstep(0.08, 0.8, slat)), close);
     col *= mix(face, 1.0, max(stile, rail));
@@ -423,7 +428,7 @@ export function builtMaterial(deps) {
   mat.fragmentNode = builtShade({
     wp: positionWorld, nrm: normalWorld, tint4: attribute('tint', 'vec4'), uvv: attribute('uv', 'vec2'), info: attribute('info', 'vec2'),
     cam: U.camPos, hmap: texture(deps.heights),
-    nz, sr: sampler(nz), dome, ssky: sampler(dome), ...lightInputs(deps),
+    nz, sr: sampler(nz), dome, ssky: sampler(dome), ride: U.ride, ...lightInputs(deps),
   });
   return mat;
 }

@@ -9,9 +9,14 @@ import { cameraAt, placeCamera, fit, FILM_LENGTH } from './film/camera.js';
 import { poseAt, bodyPoint, finPointWorld } from './whale/swim.js';
 import { SHOTS } from './film/shots.js';
 import { createRecorder } from './film/record.js';
-import { renderSoundtrack, toWav } from './audio/score.js';
+import { renderSoundtrack, renderRideSound, toWav } from './audio/score.js';
 import { createUI, showFallback, hideAll } from './ui/ui.js';
 import { runPlayer } from './ui/player.js';
+import { swim } from './whale/swim.js';
+import { makeClip, CLIP_LENGTH, CLIP_SHOTS, CLIP_GULLS } from './ride/clip.js';
+import { viewAt } from './ride/camera.js';
+import { Ride, command } from './ride/flight.js';
+import { launch } from './ride/launch.js';
 
 const canvas = document.getElementById('view');
 const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.5, 26000);
@@ -85,6 +90,12 @@ async function main() {
     const th = Math.tan((camera.fov * Math.PI) / 360);
     u.tanh.value.set(th * camera.aspect, th);
     u.prevVP.value.multiplyMatrices(prevCamera.projectionMatrix, prevCamera.matrixWorldInverse);
+    u.ride.value = pose.rig && prevPose.rig ? 1 : 0;
+    if (u.ride.value) {
+      u.rideInv.value.copy(pose.rig).invert();
+      u.rideVP.value.multiplyMatrices(u.prevVP.value, prevPose.rig).multiply(u.rideInv.value);
+    }
+    post.air.u.inside.value.set(u.ride.value, pose.rig ? smoothstep(-13, 8, world.air.cloud(camera.position.x, camera.position.y, camera.position.z)) : 0);
     u.blur.value = shutter;
     u.time.value = time;
     // metered as a camera would: it stops down as it turns into the sun. Only the view decides, so any frame can be drawn alone
@@ -100,18 +111,29 @@ async function main() {
     draw({ time: t, pose: pose || filmPose(t), prevPose: pose || filmPose(t - 1 / 60), shutter: pose ? 0 : shutter, ...rest });
   }
 
+  // ?clip=ride: the scripted ride in place of the film, through everything the film uses (stills, checks, the recorder)
+  let clip = null;
+  const rideClip = () => (clip ??= makeClip(world.air));
+  function renderRide(t, { shutter = 0.5, pose = null, mix = 0, ...rest } = {}) {
+    const ride = rideClip(), at = (u) => fit(viewAt(ride, u, mix), camera.aspect);
+    swim.by = ride;
+    draw({ time: t, pose: pose || at(t), prevPose: pose || at(t - 1 / 60), shutter: pose ? 0 : shutter, ...rest });
+  }
+  const riding = config.clip === 'ride';
+  const renderShow = riding ? renderRide : renderFilm;
+
   const gpuDone = () => renderer.backend.device.queue.onSubmittedWorkDone();
 
   window.__sw = {
     ready: true,
-    length: FILM_LENGTH,
+    length: riding ? CLIP_LENGTH : FILM_LENGTH,
     renderer, world, camera, post, THREE, U,
     /** Film frame t as a viewer would see it: the frames before it are played too, so the clouds' history is real. */
-    async frame(t, { shutter, cam, run = 14 } = {}) {
+    async frame(t, { shutter, cam, run = 14, mix } = {}) {
       // cam = [x, y, z, lookX, lookY, lookZ, vfov]
       const pose = cam ? { pos: new THREE.Vector3(...cam.slice(0, 3)), look: new THREE.Vector3(...cam.slice(3, 6)), roll: 0, fov: cam[6] || 45 } : null;
       for (let i = run; i >= 0; i--) {
-        renderFilm(Math.max(0, t - i / 60), { pose, ...(shutter === undefined ? {} : { shutter }), reset: i === run });
+        renderShow(Math.max(0, t - i / 60), { pose, mix, ...(shutter === undefined ? {} : { shutter }), reset: i === run });
         if (i % 4 === 0) await gpuDone();
       }
       await gpuDone();
@@ -122,7 +144,7 @@ async function main() {
       const flight = [];
       const run = async (n) => {
         for (let i = 0; i < n; i++) {
-          renderFilm(from + (i % 60) / 60, { pose });
+          renderShow(from + (i % 60) / 60, { pose });
           flight.push(gpuDone());
           if (flight.length > 2) await flight.shift();
         }
@@ -136,13 +158,13 @@ async function main() {
     },
     renderFilm,
     /** The film's soundtrack as WAV bytes. */
-    async soundtrack() { return toWav(await renderSoundtrack(48000)); },
+    async soundtrack() { return toWav(await (riding ? renderRideSound(rideClip(), CLIP_LENGTH, 48000, CLIP_GULLS) : renderSoundtrack(48000))); },
     /** One frame through the offline recording path, for tools/record.mjs. */
-    record: createRecorder({ renderer, post, camera, prevCamera, renderFilm }),
-    cameraAt, poseAt, bodyPoint, finPointWorld,
+    record: createRecorder({ renderer, post, camera, prevCamera, renderFilm: renderShow }),
+    cameraAt, poseAt, bodyPoint, finPointWorld, swim, rideClip, viewAt, Ride, launch, command,
   };
 
-  if (config.startTime !== null) { renderFilm(config.startTime, { reset: true }); return; }
+  if (config.startTime !== null) { renderShow(config.startTime, { reset: true }); return; }
 
   // keep the frame rate: drop resolution when frames run long, take it back when there is room
   let frames = 0, since = performance.now(), good = 0;
@@ -167,21 +189,22 @@ async function main() {
       await gpuDone();
     }
     requestAnimationFrame(watchRate);
-    runPlayer({ ui, canvas, camera, draw, renderFilm, roofs: world.heights.at, fade: (v) => { u.fadeIn.value = v; } });
+    runPlayer({ ui, canvas, camera, draw, renderFilm, roofs: world.heights.at, air: world.air, gulls: () => world.birds.alarm, fade: (v) => { u.fadeIn.value = v; }, veil: (v) => { u.veil.value = v; } });
     return;
   }
-  // ?hud=0: just the film, over and over, for screen recording. ?cam=name holds on one moment of it.
-  let start = null, held = SHOTS[config.cam] !== undefined ? { t: SHOTS[config.cam], at: 0, rate: 0 } : null;
+  // ?hud=0: just the film (or the ride), over and over, for screen recording. ?cam=name holds on one moment of it.
+  const shots = riding ? CLIP_SHOTS : SHOTS;
+  let start = null, held = shots[config.cam] !== undefined ? { t: shots[config.cam], at: 0, rate: 0 } : null;
   const now = () => (held ? held.t + ((performance.now() - held.at) / 1000) * held.rate : 0);
   window.__worldTaste = {
     ready: true,
-    cameras: Object.keys(SHOTS),
-    setCamera(name) { held = { t: SHOTS[name], at: performance.now(), rate: 0 }; },
+    cameras: Object.keys(shots),
+    setCamera(name) { held = { t: shots[name], at: performance.now(), rate: 0 }; },
     setTimeScale(rate) { held = { t: now(), at: performance.now(), rate }; },
   };
   const loop = (stamp) => {
     start ??= stamp;
-    renderFilm(held ? now() : ((stamp - start) / 1000) % FILM_LENGTH);
+    renderShow(held ? now() : ((stamp - start) / 1000) % window.__sw.length);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

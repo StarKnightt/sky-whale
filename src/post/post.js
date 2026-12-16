@@ -8,14 +8,15 @@ import { makePass, runPass, makeTarget } from '../core/gpu.js';
 const motion = wgslFn(/* wgsl */`
 fn motionBlur(p: vec2f, res: vec2f, src: texture_2d<f32>, s: sampler,
               cam: vec3f, fwd: vec3f, right: vec3f, up: vec3f, tanh: vec2f, prevVP: mat4x4f, amount: f32,
-              air: texture_2d<f32>) -> vec4f {
-  let c = blurred(p, res, src, s, cam, fwd, right, up, tanh, prevVP, amount);
+              air: texture_2d<f32>, ride: f32, rideInv: mat4x4f, rideVP: mat4x4f) -> vec4f {
+  let c = blurred(p, res, src, s, cam, fwd, right, up, tanh, prevVP, amount, ride, rideInv, rideVP);
   // lay the light in the air over the top
   let v = textureSampleLevel(air, s, p / res, 0.0);
   return vec4f(c.rgb * v.a + v.rgb, c.a);
 }
 fn blurred(p: vec2f, res: vec2f, src: texture_2d<f32>, s: sampler,
-           cam: vec3f, fwd: vec3f, right: vec3f, up: vec3f, tanh: vec2f, prevVP: mat4x4f, amount: f32) -> vec4f {
+           cam: vec3f, fwd: vec3f, right: vec3f, up: vec3f, tanh: vec2f, prevVP: mat4x4f, amount: f32,
+           ride: f32, rideInv: mat4x4f, rideVP: mat4x4f) -> vec4f {
   let uv = p / res;
   let c = textureSampleLevel(src, s, uv, 0.0);
   if (amount <= 0.0) { return c; }
@@ -24,7 +25,12 @@ fn blurred(p: vec2f, res: vec2f, src: texture_2d<f32>, s: sampler,
   let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   let dir = normalize(fwd + right * ndc.x * tanh.x + up * ndc.y * tanh.y);
   let wp = cam + dir * dist;
-  let q = prevVP * vec4f(wp, 1.0);
+  var q = prevVP * vec4f(wp, 1.0);
+  if (ride > 0.5 && dist < 90.0) {
+    // you are moving with the whale, so the whale under you stays sharp while the world streams past
+    let l = (rideInv * vec4f(wp, 1.0)).xyz;
+    if (abs(l.x + 6.0) < 30.0 && abs(l.y) < 8.0 && abs(l.z) < 18.0) { q = rideVP * vec4f(wp, 1.0); }
+  }
   if (q.w <= 0.0) { return c; }
   let prev = vec2f(q.x / q.w * 0.5 + 0.5, 0.5 - q.y / q.w * 0.5);
   var v = (uv - prev) * amount;
@@ -80,7 +86,7 @@ fn bloomUp(p: vec2f, res: vec2f, small: texture_2d<f32>, same: texture_2d<f32>, 
 
 const finish = wgslFn(/* wgsl */`
 fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s: sampler,
-          exposure: f32, time: f32, fadeIn: f32) -> vec4f {
+          exposure: f32, time: f32, fadeIn: f32, veil: f32) -> vec4f {
   var uv = p / res;
   let cc = uv - 0.5;
   let r2 = dot(cc, cc);
@@ -137,6 +143,8 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   // sensor grain, which also hides banding in the sky
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);
   srgb += (n - 0.5) * (2.6 / 255.0);
+  // a breath of sunlit cloud across the lens
+  srgb = mix(srgb, vec3f(0.99, 0.9, 0.78), veil);
   return vec4f(srgb * fadeIn, 1.0);
 }
 fn seen(c: vec3f, exposure: f32) -> f32 {
@@ -168,10 +176,14 @@ export class Post {
       up: uniform(new THREE.Vector3()),
       tanh: uniform(new THREE.Vector2()),
       prevVP: uniform(new THREE.Matrix4()),
+      ride: uniform(0),
+      rideInv: uniform(new THREE.Matrix4()),
+      rideVP: uniform(new THREE.Matrix4()),
       blur: uniform(0),
       exposure: uniform(1),
       time: uniform(0),
       fadeIn: uniform(1),
+      veil: uniform(0),
     };
     this.air = new Air(renderer, deps);
   }
@@ -191,7 +203,7 @@ export class Post {
     this.airNode = texture(this.air.hist[0].texture);
     this.motionPass = makePass(motion({
       p: screenCoordinate.xy, res: u.res, src, s: sampler(src), cam: u.cam, fwd: u.fwd, right: u.right, up: u.up,
-      tanh: u.tanh, prevVP: u.prevVP, amount: u.blur, air: this.airNode,
+      tanh: u.tanh, prevVP: u.prevVP, amount: u.blur, air: this.airNode, ride: u.ride, rideInv: u.rideInv, rideVP: u.rideVP,
     }));
     const input = texture(this.blurred.texture);
 
@@ -215,7 +227,7 @@ export class Post {
     }
     const bloomTex = texture(this.up[this.up.length - 1].rt.texture);
     this.finalPass = makePass(finish({
-      p: screenCoordinate.xy, res: u.res, src: input, bloom: bloomTex, s: sampler(input), exposure: u.exposure, time: u.time, fadeIn: u.fadeIn,
+      p: screenCoordinate.xy, res: u.res, src: input, bloom: bloomTex, s: sampler(input), exposure: u.exposure, time: u.time, fadeIn: u.fadeIn, veil: u.veil,
     }));
   }
 

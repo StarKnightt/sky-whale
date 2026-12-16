@@ -2,6 +2,8 @@
 //   node tools/record.mjs                        the whole film -> media/sky-whale-film.mp4, -x.mp4 and -master.mp4
 //   node tools/record.mjs --from 10 --to 13      a short test -> .record/test.mp4
 //   node tools/record.mjs --stills 0.45,11.2     stills through the same pipeline -> .record/still-*.png
+//   node tools/record.mjs --ride                 the ride on the whale's back -> media/sky-whale-ride-x.mp4
+//                                                (--from/--to and --stills work with it too, under .record/ride/)
 //   options: --samples 4  --scale 2  --nobuild  --fresh
 // Frames are drawn at --scale times 1920x1080. ffmpeg shrinks them with lanczos and then sharpens: the page's own
 // sharpening works one drawn pixel wide, which is too fine to survive the shrink.
@@ -30,7 +32,8 @@ const shrink = `scale=${W}:${H}:flags=lanczos+accurate_rnd+full_chroma_int+full_
 const sharpen = 'unsharp=3:3:0.9:3:3:0'; // brightness only, so edges get crisper without colour fringes
 const stills = opt('stills') ? String(opt('stills')).split(',').map(Number) : null;
 const isTest = opt('from') !== undefined || opt('to') !== undefined;
-const work = path.resolve('.record');
+const ride = !!opt('ride', false);
+const work = path.resolve(ride ? '.record/ride' : '.record');
 fs.mkdirSync(work, { recursive: true });
 fs.mkdirSync('media', { recursive: true });
 try { os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
@@ -67,7 +70,7 @@ const base = await serve(path.resolve('dist'), { '/frame': receive });
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const errors = watchPage(page);
-await page.goto(`${base}/?hud=0&q=film&t=0`);
+await page.goto(`${base}/?hud=0&q=film&t=0${ride ? '&clip=ride' : ''}`);
 await assertGPU(page);
 await page.waitForFunction(() => window.__sw?.ready || window.__swError, null, { timeout: 600000 });
 const failed = await page.evaluate(() => window.__swError);
@@ -145,7 +148,7 @@ if (isTest) {
   await renderRange(Math.round(from * FPS), Math.round(to * FPS), video);
   const wav = await soundtrack();
   run(['-i', video, '-ss', String(from), '-t', String(to - from), '-i', wav, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', path.join(work, 'test.mp4')]);
-  console.log('saved .record/test.mp4');
+  console.log('saved', path.relative('.', path.join(work, 'test.mp4')));
   await bye(0);
 }
 
@@ -179,7 +182,12 @@ const audio = ['-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+fastst
 run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-profile:v', 'high',
   '-rc', 'vbr', '-multipass', 'fullres', '-b:v', '40M', '-maxrate', '58M', '-bufsize', '110M', '-spatial-aq', '1', '-temporal-aq', '1',
   '-pix_fmt', 'yuv420p', ...bt709,
-  '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', 'media/sky-whale-film-x.mp4']);
+  '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', ride ? 'media/sky-whale-ride-x.mp4' : 'media/sky-whale-film-x.mp4']);
+const mb = (f) => (fs.statSync(f).size / 1048576).toFixed(1);
+if (ride) {
+  console.log(`[record] done in ${((Date.now() - began) / 60000).toFixed(1)} min\nmedia/sky-whale-ride-x.mp4 ${mb('media/sky-whale-ride-x.mp4')} MB`);
+  await bye(0);
+}
 // the full-quality master stays on this machine; the copy in the repo is sized to fit under GitHub's 100 MB
 run(['-i', joined, '-i', wav, '-c:v', 'copy', ...audio, 'media/sky-whale-film-master.mp4']);
 const kbps = Math.floor((88 * 8192) / length) - 200;
@@ -187,7 +195,6 @@ run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nven
   '-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.7)}k`, '-bufsize', `${kbps * 3}k`, '-spatial-aq', '1', '-temporal-aq', '1',
   '-rc-lookahead', '32', '-bf', '3', '-pix_fmt', 'yuv420p', ...bt709,
   ...audio, 'media/sky-whale-film.mp4']);
-const mb = (f) => (fs.statSync(f).size / 1048576).toFixed(1);
 console.log(`[record] done in ${((Date.now() - began) / 60000).toFixed(1)} min`);
 console.log(`media/sky-whale-film.mp4 ${mb('media/sky-whale-film.mp4')} MB, x ${mb('media/sky-whale-film-x.mp4')} MB, master ${mb('media/sky-whale-film-master.mp4')} MB`);
 await bye(0);

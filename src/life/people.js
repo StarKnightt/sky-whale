@@ -7,7 +7,8 @@ import { U } from '../core/uniforms.js';
 import { rng, smoothstep, clamp, lerp } from '../core/math.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
 import { rowZ, rowPitch, rowLevel, STREET, SQUARE, QUAY, shoreZ, groundHeight, BREAKWATER } from '../world/land.js';
-import { LAP, pathAt, travel } from '../whale/swim.js';
+import { LAP, pathAt, travel, swim, FILM } from '../whale/swim.js';
+import { Memory } from '../ride/memory.js';
 import { filmDistance } from '../film/camera.js';
 
 // bones: 0 body, 1 2 legs, 3 4 arms, 5 head. skins: 0 skin, 1 shirt, 2 trousers, 3 hair, 4 shoes
@@ -150,6 +151,7 @@ export function buildPeople(deps, town) {
     p.arm = r() < 0.16 ? 1 : r() < 0.09 ? 2 : 0;
     p.size = 0.9 + r() * 0.14;
     const here = p.at ? p.at((p.a + p.b) / 2) : p.spot, reach = 62 + r() * 48, slow = r() * 1.6;
+    Object.assign(p, { here, reach, slow });
     const awe = new Float32Array(N + 1);
     for (let i = 0; i <= N; i++) {
       const late = path[Math.max(0, i - Math.round(slow / DT))];
@@ -191,18 +193,40 @@ export function buildPeople(deps, town) {
   mesh.frustumCulled = false;
   console.log(`[people] ${n}`);
 
+  // a ridden whale may come from anywhere: each of them looks up when it is close, a moment late, as people are
+  const now = { awe: new Float32Array(n), gone: new Float32Array(n) }, was = { awe: new Float32Array(n), gone: new Float32Array(n) };
+  const seen = new Float32Array(n), w = new THREE.Vector3();
+  const react = new Memory(0.1, (ride) => {
+    const lap = Math.floor(ride.began / LAP), f = clamp((ride.began - lap * LAP) / DT, 0, N - 0.001), i0 = Math.floor(f), k = f - i0;
+    list.forEach((p, i) => {
+      seen[i] = now.awe[i] = was.awe[i] = lerp(p.awe[i0], p.awe[i0 + 1], k);
+      if (p.at) now.gone[i] = was.gone[i] = p.walked[N] * lap + lerp(p.walked[i0], p.walked[i0 + 1], k);
+    });
+  }, (ride, t, dt) => {
+    was.awe.set(now.awe);
+    was.gone.set(now.gone);
+    ride.path(ride.travel(t) - 14, w);
+    for (let i = 0; i < n; i++) {
+      const p = list[i], near = Math.hypot(w.x - p.here[0], w.z - p.here[2]) < p.reach && w.y - p.here[1] < 95 ? 1 : 0;
+      seen[i] += (near - seen[i]) * (1 - Math.exp(-dt / (0.25 + p.slow * 0.6)));
+      now.awe[i] += (clamp(seen[i] * 1.5 - 0.25, 0, 1) - now.awe[i]) * (1 - Math.exp(-dt / 0.35));
+      now.gone[i] += (1 - now.awe[i]) * dt * (p.speed || 0);
+    }
+  });
+
   const A = at.array, M = move.array;
   return {
     mesh,
     count: n,
     update(t, whale) {
       const lap = Math.floor(t / LAP), tl = t - lap * LAP, f = clamp(tl / DT, 0, N - 0.001), i0 = Math.floor(f), k = f - i0;
+      const ridden = swim.by !== FILM, m = ridden ? react.to(swim.by, t) : 0;
       for (let i = 0; i < n; i++) {
-        const p = list[i], awe = lerp(p.awe[i0], p.awe[i0 + 1], k);
+        const p = list[i], awe = ridden ? lerp(was.awe[i], now.awe[i], m) : lerp(p.awe[i0], p.awe[i0 + 1], k);
         let pos = p.spot, heading = p.face, stride = 0, walk = p.flat ? -1 : 0;
         if (p.at) {
           // up and down the same stretch
-          const gone = p.walked[N] * lap + lerp(p.walked[i0], p.walked[i0 + 1], k) + p.phase * 4, len = Math.max(1, Math.abs(p.b - p.a));
+          const gone = (ridden ? lerp(was.gone[i], now.gone[i], m) : p.walked[N] * lap + lerp(p.walked[i0], p.walked[i0 + 1], k)) + p.phase * 4, len = Math.max(1, Math.abs(p.b - p.a));
           const q = (gone / len) % 2, u = q < 1 ? q : 2 - q, x = lerp(p.a, p.b, u);
           pos = p.at(x);
           const on = p.at(x + 0.4), way = (q < 1 ? 1 : -1) * Math.sign(p.b - p.a || 1);

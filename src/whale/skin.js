@@ -210,6 +210,98 @@ fn paintRelief(p: vec3f, bio: vec4f, fea: vec4f, blend: vec4f) -> vec4f {
 }
 `, [paintLib]);
 
+// The part of the back a rider looks at from a metre away gets maps of its own, drawn from straight above: every point
+// is four millimetres wide there, against two or three centimetres on the unfolded skin. They only add to what is painted.
+const SADDLE = { length: 16.8, width: 8.8 };
+const saddleLib = wgslFn(/* wgsl */`
+fn saddleAnchor() -> f32 { return 0.0; }
+// tooth marks: bundles of four long scratches side by side, a little bent
+fn rakes(q: vec2f, cell: f32, keep: f32, seed: f32) -> f32 {
+  let x = q / cell;
+  let i = floor(x);
+  var out = 0.0;
+  for (var a = -1; a <= 1; a++) { for (var b = -1; b <= 1; b++) {
+    let c = i + vec2f(f32(a), f32(b));
+    let r = h3(vec3f(c, seed + 0.5));
+    let g = h3(vec3f(c, seed + 31.5));
+    if (g.x > keep) { continue; }
+    let o = x - c - r.xy;
+    let t = (g.y - 0.5) * 1.5;
+    let u = o.x * cos(t) + o.y * sin(t);
+    let v = o.y * cos(t) - o.x * sin(t) + u * u * (g.z - 0.5) * 0.5;
+    let half1 = 0.28 + 0.5 * r.z;
+    for (var k = 0; k < 4; k++) {
+      let fk = f32(k);
+      let w = 0.0055 / cell * 1.5;
+      let d = abs(v - (fk - 1.5) * (0.026 + 0.02 * g.z));
+      let worn = smoothstep(0.3, 0.62, vn(vec3f(q * 5.0, fk * 7.0 + seed)));
+      out = max(out, (1.0 - smoothstep(w * 0.25, w, d)) * smoothstep(half1, half1 * 0.4, abs(u + (r.z - 0.5) * 0.1 * fk)) * worn);
+    }
+  } }
+  return out;
+}
+struct Saddle { tone: f32, pale: f32, rough: f32, wet: f32, h: f32, cavity: f32 };
+fn saddleAt(uvv: vec2f) -> Saddle {
+  var o: Saddle;
+  let q = vec2f(-uvv.x * ${SADDLE.length.toFixed(1)}, (uvv.y - 0.5) * ${SADDLE.width.toFixed(1)});
+  let p = vec3f(q.x, 0.37, q.y);
+  let big = fbm(p * 0.8 + vec3f(5.0), 5);
+  let mid = fbm(p * 3.3 + vec3f(19.0), 5);
+  let fine = fbm(p * 17.0, 5);
+  let dust = fbm(p * 70.0, 3);
+  // blotches with torn edges, then grain
+  o.tone = mix(0.5, 1.5, smoothstep(0.34, 0.68, big * 0.5 + mid * 0.5)) * (0.72 + 0.56 * fine) * (0.86 + 0.28 * dust);
+  o.h = (mid - 0.5) * 0.012 + (fine - 0.5) * 0.0042 + (dust - 0.5) * 0.0011;
+  o.cavity = 1.0;
+  o.pale = 0.0;
+  // hide lines run along the body and knit into a net
+  let bend = (fbm(p * 2.1 + vec3f(40.0), 3) - 0.5) * 0.5;
+  let l1 = 1.0 - abs(2.0 * vn(vec3f(q.x * 2.3 + bend * 2.0, q.y * 15.0 + bend * 9.0, 3.0)) - 1.0);
+  let l2 = 1.0 - abs(2.0 * vn(vec3f(q.x * 13.0 + bend * 6.0, q.y * 7.0 - bend * 4.0, 9.0)) - 1.0);
+  let net = max(pow(l1, 9.0), pow(l2, 14.0) * 0.6) * smoothstep(0.35, 0.6, fbm(p * 1.3 + vec3f(63.0), 3));
+  o.h -= net * 0.001;
+  o.cavity -= net * 0.16;
+  // pits
+  let pit = smoothstep(0.74, 0.86, vn(p * 34.0 + vec3f(3.0))) * smoothstep(0.5, 0.65, vn(p * 2.6 + vec3f(14.0)));
+  o.h -= pit * 0.003;
+  o.cavity -= pit * 0.45;
+  // ring scars in colonies: thickest toward the head
+  let flock = smoothstep(0.5, 0.64, fbm(p * 0.62 + vec3f(71.0), 4)) ;
+  let crowd = mix(0.02, 0.5, flock) * mix(0.35, 1.0, smoothstep(-12.0, -4.0, q.x));
+  // healed at different times: some are crisp, most have nearly gone, hardly any is a whole circle
+  let healed = smoothstep(0.42, 0.72, fbm(p * 5.5 + vec3f(27.0), 4)) * mix(0.3, 1.0, smoothstep(0.35, 0.7, vn(p * 1.4 + vec3f(81.0))));
+  let r1 = rings(p, 0.19, crowd);
+  let r2 = rings(p + vec3f(9.0, 3.0, 5.0), 0.27, crowd * 0.8);
+  let r3 = rings(p + vec3f(4.0, 8.0, 2.0), 0.12, crowd * 0.5);
+  let ring = max(r1.x, max(r2.x * 0.9, r3.x * 0.7));
+  let disc = max(r1.y * 0.22, r2.y * 0.3) * smoothstep(0.4, 0.7, fine);
+  o.pale = max(ring * 0.8 * healed, disc * healed);
+  o.h += ring * 0.0022 - max(r1.y, r2.y) * 0.0012;
+  // tooth marks and single scratches
+  let rake = max(rakes(q, 2.3, 0.5, 3.0), max(rakes(q + vec2f(5.0, 2.0), 1.3, 0.34, 17.0) * 0.8, rakes(q.yx * vec2f(1.0, -1.0) + vec2f(3.0), 1.8, 0.16, 29.0) * 0.6)) * mix(0.25, 1.0, healed);
+  o.pale = max(o.pale, rake * 0.6);
+  o.h -= rake * 0.0016;
+  // old skin coming away in flakes, pale along the torn edge
+  let peel = fbm(p * 1.9 + vec3f(90.0), 5);
+  let torn = smoothstep(0.5, 0.56, peel) * (1.0 - smoothstep(0.56, 0.575, peel)) * smoothstep(0.5, 0.75, fine);
+  o.pale = max(o.pale, torn * 0.16);
+  o.h += smoothstep(0.555, 0.565, peel) * 0.0012;
+  // specks of salt and lice
+  o.pale = max(o.pale, smoothstep(0.83, 0.9, vn(p * 26.0 + vec3f(8.0))) * smoothstep(0.52, 0.7, vn(p * 1.7 + vec3f(51.0))) * 0.6);
+  // water still running off it: smooth films that stream back along the body
+  let film = fbm(vec3f(q.x * 0.55, 2.0, q.y * 2.4) + vec3f(0.0, 0.0, bend), 4);
+  o.wet = smoothstep(0.44, 0.6, film * 0.75 + mid * 0.25);
+  o.rough = clamp(mix(0.62, 0.27, o.wet) + (fine - 0.5) * 0.35 + max(ring, rake) * 0.2, 0.12, 0.95);
+  return o;
+}
+`, [paintLib]);
+const paintSaddleColour = wgslFn(/* wgsl */`
+fn paintSaddleColour(uvv: vec2f) -> vec4f { let k = saddleAt(uvv); return vec4f(k.tone * 0.4, k.pale, k.rough, k.wet); }
+`, [saddleLib]);
+const paintSaddleRelief = wgslFn(/* wgsl */`
+fn paintSaddleRelief(uvv: vec2f) -> vec4f { let k = saddleAt(uvv); return vec4f(k.h, clamp(k.cavity, 0.0, 1.0), 0.0, 1.0); }
+`, [saddleLib]);
+
 // Where the unfolded skin ends, its colour is carried on past the edge, so no seam shows when the maps are read from afar.
 const spread = (empty, out) => wgslFn(/* wgsl */`
 fn spreadSkin(uvv: vec2f, map: texture_2d<f32>) -> vec4f {
@@ -232,8 +324,8 @@ export async function paintSkin(renderer, geometry) {
   const flat = geometry.clone(), part = geometry.attributes.blend, index = geometry.index.array, keep = [];
   for (let i = 0; i < index.length; i += 3) if (part.getW(index[i]) < 0.5) keep.push(index[i], index[i + 1], index[i + 2]);
   flat.setIndex(new THREE.BufferAttribute(Uint32Array.from(keep), 1));
-  const target = (type, format, mips) => {
-    const rt = new THREE.RenderTarget(size, size, { type, format, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter, magFilter: mips ? THREE.LinearFilter : THREE.NearestFilter });
+  const target = (type, format, mips, w = size, h = size) => {
+    const rt = new THREE.RenderTarget(w, h, { type, format, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter, magFilter: mips ? THREE.LinearFilter : THREE.NearestFilter });
     if (mips) rt.texture.anisotropy = 8;
     return rt;
   };
@@ -265,13 +357,18 @@ export async function paintSkin(renderer, geometry) {
   const colour = make(THREE.UnsignedByteType, THREE.RGBAFormat, paintColour, 'k.a < 0.05', 'k');
   const relief = make(THREE.HalfFloatType, THREE.RGFormat, paintRelief, 'k.g < 0.5', 'vec4f(k.r, max(k.g - 1.0, 0.0), 0.0, 1.0)');
   flat.dispose();
-  return { colour, relief };
+  const close = (type, format, fn) => {
+    const rt = target(type, format, true, size, size / 2);
+    draw(rt, page, vec4(positionLocal.xy, 0.5, 1), fn({ uvv: uv().flipY() }));
+    return rt.texture;
+  };
+  return { colour, relief, saddle: close(THREE.UnsignedByteType, THREE.RGBAFormat, paintSaddleColour), saddleRelief: close(THREE.HalfFloatType, THREE.RGFormat, paintSaddleRelief) };
 }
 
 const shade = wgslFn(/* wgsl */`
 fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, cam: vec3f, time: f32,
   colT: texture_2d<f32>, relT: texture_2d<f32>, st: sampler, nz: texture_2d<f32>, sr: sampler, dome: texture_2d<f32>, ssky: sampler,
-  ${LIGHT_PARAMS}) -> vec4f {
+  ride: f32, sadC: texture_2d<f32>, sadH: texture_2d<f32>, ${LIGHT_PARAMS}) -> vec4f {
   let toEye = cam - wp;
   let dist = length(toEye);
   let V = toEye / dist;
@@ -290,6 +387,10 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   let porex = textureSample(nz, sr, rest.xy * 0.9 + rest.zz * vec2f(0.63, 0.31) + vec2f(0.01, 0.0));
   let porey = textureSample(nz, sr, rest.xy * 0.9 + rest.zz * vec2f(0.63, 0.31) + vec2f(0.0, 0.01));
 
+  let dr1 = dpdx(rest);
+  let dr2 = dpdy(rest);
+  var damp = 0.0;
+
   var col = paint.rgb * paint.rgb;
   var rough = paint.a;
   var cavity = r0.y;
@@ -307,6 +408,28 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
     n = normalize(n + (vec3f(porex.a - pore.a, porey.a - pore.a, porex.r - pore.r)) * 0.3 * close * smoothstep(0.1, 0.5, dot(smooth1, V)));
     col *= 1.0 + (pore.a - 0.5) * 0.35 * close;
     rough = clamp(rough + (pore.r - 0.5) * 0.16 * close, 0.12, 1.0);
+    if (ride > 0.5 && dist < 34.0 && blend.x < 0.5 && rest.x > -16.8) {
+      // under the rider: the close-up maps, laid on from above, gone where the flank turns away from them
+      let flatN = normalize(cross(dr1, dr2));
+      let near = (1.0 - smoothstep(16.0, 34.0, dist)) * smoothstep(0.3, 0.62, abs(flatN.y)) * smoothstep(-0.6, 0.4, rest.y) * smoothstep(-16.8, -15.4, rest.x) * (1.0 - smoothstep(0.1, 0.4, blend.x));
+      if (near > 0.003) {
+        let scale = vec2f(-1.0 / 16.8, 1.0 / 8.8);
+        let at = rest.xz * scale + vec2f(0.0, 0.5);
+        let g1 = dr1.xz * scale;
+        let g2 = dr2.xz * scale;
+        let k = textureSampleGrad(sadC, st, at, g1, g2);
+        let h0 = textureSampleGrad(sadH, st, at, g1, g2).rg;
+        let h1 = textureSampleGrad(sadH, st, at + g1, g1, g2).r;
+        let h2 = textureSampleGrad(sadH, st, at + g2, g1, g2).r;
+        let grad2 = (c1 * (h1 - h0.x) + c2 * (h2 - h0.x)) * sign(det) * smoothstep(0.02, 0.2, dot(smooth1, V));
+        n = normalize(abs(det) * n - grad2 * 1.5 * near);
+        col = mix(col, col * k.r * 1.2 + vec3f(0.002), near);
+        col = mix(col, vec3f(0.25, 0.245, 0.235), k.g * near * 0.62);
+        rough = mix(rough, k.b, near);
+        cavity *= mix(1.0, h0.y, near);
+        damp = k.a * near;
+      }
+    }
   } else if (part == 3) {
     // barnacle: cream plates with dark seams, a dark mouth
     let ring = uvv.x;
@@ -348,9 +471,11 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   let cloudy = smoothstep(-22.0, 4.0, cv.r) * inBox;
   // inside a lit cloud the light still comes mostly from the sun's side, so the near side stays dark
   let sunward = pow(dot(n, SUN) * 0.5 + 0.5, 2.2);
-  amb = mix(amb, SUNCOL * (0.05 + 0.16 * exp(-cv.g * 0.35)) * (0.07 + 1.3 * sunward) + SKYAMB * 0.17, cloudy);
+  amb = mix(amb, SUNCOL * (0.05 + 0.16 * exp(-cv.g * 0.35)) * (0.07 + 1.3 * sunward + 0.3 * ride) + SKYAMB * 0.17, cloudy); // ridden, the near side is the side you look at: vapour all round it glows
 
-  var out = col * (SUNCOL * (lit * shadow * 0.95 + thin * shadow) + amb * 0.92 * cavity);
+  // sat on, it is wet all over: darker in the sun than dry skin, and never quite black out of it
+  let wetly = ride * (1.0 - smoothstep(20.0, 45.0, dist));
+  var out = col * (SUNCOL * (lit * shadow * 0.95 + thin * shadow) * (1.0 - 0.62 * wetly) + amb * 0.92 * cavity * (1.0 + 1.9 * wetly * (1.0 - cloudy)));
 
   // damp: a broad soft sheen, with a little more light where the skin is wettest
   let H = normalize(V + SUN);
@@ -363,7 +488,7 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   let den2 = NoH * NoH * (film - 1.0) + 1.0;
   let D2 = film / (3.14159265 * den2 * den2);
   let Fh = 0.025 + 0.975 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
-  let spec = (D * 0.86 + D2 * 0.14) * Fh / (4.0 * max(NoV * 0.8 + 0.2, 0.1));
+  let spec = (D * mix(0.86, 0.6, damp) + D2 * mix(0.14, 0.4, damp)) * Fh / (4.0 * max(NoV * 0.8 + 0.2, 0.1));
   out += SUNCOL * min(spec, 8.0) * lit * shadow * cavity;
   // skin is damp, not polished: what it mirrors is broad and soft
   var R = reflect(-V, normalize(mix(n, smooth1, 0.6)));
@@ -374,7 +499,7 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   var env = mix(GNDAMB * 0.5, SKYAMB, smoothstep(-0.25, 0.1, R.y));
   if (R.y > -0.05) { env = mix(env, skyWithClouds(R, dome, ssky, 4.6 + rough * 5.0).rgb, smoothstep(-0.05, 0.3, R.y)); }
   env = mix(env, SUNCOL * (0.08 + 0.2 * exp(-cv.g * 0.35)) + SKYAMB * 0.3, cloudy * 0.8);
-  out += env * F * select(0.9, 0.3, part == 4);
+  out += env * F * select(0.9, 0.3, part == 4) * (1.0 + wetly * (1.1 - 1.5 * cloudy));
 
   out = aerial(out, cam, wp);
   return vec4f(out, 2.0 + log(max(dist, 1.0)));
@@ -405,6 +530,7 @@ export function whaleMaterial(deps, rig, maps) {
   mat.fragmentNode = shade({
     wp: varying(place, 'vWhaleP'), nrm: varying(normalFn({ n, joints, weights, bones }), 'vWhaleN'), rest: varying(p, 'vWhaleR'),
     uvv: uv(), blend: attribute('blend', 'vec4'), cam: U.camPos, time: U.time,
+    ride: U.ride, sadC: texture(maps.saddle), sadH: texture(maps.saddleRelief),
     colT, relT: texture(maps.relief), st: sampler(colT), nz, sr: sampler(nz), dome, ssky: sampler(dome), ...lightInputs(deps), wmat: U.whaleMat, wmap: texture(deps.whaleShadow.map),
   });
   return { mat, place };

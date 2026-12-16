@@ -19,6 +19,8 @@ import { buildBoats } from './boats.js';
 import { buildPeople } from '../life/people.js';
 import { buildBirds } from '../life/birds.js';
 import { rng } from '../core/math.js';
+import { swim, FILM } from '../whale/swim.js';
+import { Airspace, readClouds } from '../ride/airspace.js';
 import { buildTerrain, buildCoastMap } from './terrain.js';
 
 export class World {
@@ -79,11 +81,14 @@ export class World {
     this.whale = await new Whale().build(r, deps);
     this.wisps = new Wisps(deps);
     this.scene.add(this.whale.mesh, this.people.mesh, this.birds.mesh, this.wisps.mesh);
+    this.plants = plants.all;
 
     this.ocean = new OceanSurface({ ...deps, sim: this.sim, coast: this.coast });
     this.scene.add(this.sky.mesh, this.ocean.mesh);
     U.waveAmp.value.set(0.62, 0.72, 1);
     this.shadow.render();
+    this.air = new Airspace(this.heights.at, this.boats.sails);
+    this.air.clouds = await readClouds(r, this.volume, config.volume);
     progress(1, 'ready');
   }
 
@@ -97,10 +102,25 @@ export class World {
     return mesh;
   }
 
+  /**
+   * From its back the whale fills a third of the picture, and the roofs under it most of the rest. Drawn nearest first,
+   * nothing behind them has to be shaded: that is worth several milliseconds.
+   */
+  nearestFirst(yes) {
+    if (yes === this.sorted) return;
+    this.sorted = yes;
+    const order = (list, n) => { for (const m of list) m.renderOrder = yes ? n : 0; };
+    order([this.whale.mesh], -5);
+    order(this.buildings, -4);
+    order(this.plants, -3);
+    order([this.terrain], -2);
+  }
+
   update(t, camera) {
+    this.nearestFirst(swim.by !== FILM);
     this.whale.update(t);
     this.whaleShadow.render(this.whale.centre);
-    this.groundShadow.render(this.whale.centre);
+    this.groundShadow.render(this.whale.centre, swim.by !== FILM);
     this.boats.update(t, this.ocean.wakes);
     this.people.update(t, this.whale.centre);
     this.birds.update(t);

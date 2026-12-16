@@ -6,7 +6,7 @@ const ICON = {
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.500v-15L8 9zm12.200-1.600-1.2 1.200a4.800 4.8 0 0 1 0 6.800l1.2 1.200a6.500 6.500 0 0 0 0-9.2z"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4.500v-15L8 9zm11.600.4-1.2 1.200 1.400 1.4-1.4 1.4 1.200 1.2 1.400-1.4 1.4 1.4 1.200-1.2-1.4-1.4 1.4-1.400-1.200-1.200-1.4 1.400z"/></svg>',
 };
-const SCREENS = ['loading', 'start', 'film', 'free'];
+const SCREENS = ['loading', 'start', 'film', 'free', 'ride'];
 
 export function createUI() {
   const bar = $('loading').querySelector('i');
@@ -48,6 +48,17 @@ export function createUI() {
       $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     },
     idle(yes) { $('film').classList.toggle('idle', yes); },
+    /** On the whale: seen from behind or not, has the rider steered yet, and is the mouse resting? */
+    riding(chase, moved, resting) {
+      $('ridetip').hidden = !tip;
+      const label = chase ? 'back in the saddle' : 'look from behind';
+      if ($('chase').textContent !== label) $('chase').textContent = label;
+      const hint = touch ? 'drag to steer, up to climb'
+        : 'A D turn · W dives, S climbs · shift surges · space glides · C looks from behind · R gets off';
+      if ($('ridehint').textContent !== hint) $('ridehint').textContent = hint;
+      $('ridehint').classList.toggle('gone', moved);
+      $('ride').classList.toggle('idle', resting && !touch);
+    },
     /** Free flight: keeping the whale company or not, and has the pilot touched anything yet? */
     flying(beside, moved) {
       $('locktip').hidden = !tip;
@@ -68,6 +79,13 @@ export function createUI() {
       click('tofree', on.fly);
       click('whale', on.whale);
       click('again', on.watch);
+      for (const id of ['mount', 'toride', 'toback']) click(id, on.ride);
+      click('off', on.ride);
+      click('chase', on.chase);
+      click('ridefilm', on.watch);
+      const spur = $('surge');
+      spur.addEventListener('pointerdown', (e) => { spur.setPointerCapture(e.pointerId); spur.classList.add('on'); on.surge(true); });
+      for (const type of ['pointerup', 'pointercancel']) spur.addEventListener(type, () => { spur.classList.remove('on'); on.surge(false); });
       for (const b of mutes) b.addEventListener('click', (e) => { e.currentTarget.blur(); on.mute(); });
       $('track').addEventListener('click', (e) => {
         const r = e.currentTarget.getBoundingClientRect();

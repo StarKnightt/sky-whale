@@ -1,7 +1,7 @@
 // The whale: its mesh, its skin, and the pose handed to the GPU every frame.
 import * as THREE from 'three/webgpu';
 import { loadBody } from './body.js';
-import { poseAt, spine } from './swim.js';
+import { poseAt, spine, swim, FILM } from './swim.js';
 import { U } from '../core/uniforms.js';
 import { paintSkin, whaleMaterial } from './skin.js';
 
@@ -25,7 +25,9 @@ export class Whale {
     this.rig.update(pose);
     this.centre.copy(spine(pose, 0.5).pos);
     const brow = spine(pose, 0).pos, waist = spine(pose, 0.55).pos;
-    U.wakeA.value.set(brow.x, brow.y - 1, brow.z, 9);
+    U.ride.value = swim.by === FILM ? 0 : 1;
+    // with a rider on its back the vapour closes in again right over their head
+    U.wakeA.value.set(brow.x, brow.y - 1, brow.z, swim.by.wake ?? 9);
     U.wakeB.value.set(waist.x, waist.y, waist.z, 0);
   }
 }

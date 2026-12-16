@@ -3,6 +3,7 @@
 //   ?q=low|high|film   force a quality tier
 //   ?t=12.5     open frozen on that film time
 //   ?cam=hero   with ?hud=0, hold on a named still (see film/shots.js)
+//   ?clip=ride  with ?hud=0, the scripted ride on the whale's back instead of the film (see ride/clip.js)
 const params = new URLSearchParams(location.search);
 
 const isPhone = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
@@ -40,4 +41,5 @@ export const config = {
   hud: params.get('hud') !== '0',
   startTime: params.has('t') ? Number(params.get('t')) : null,
   cam: params.get('cam'),
+  clip: params.get('clip'),
 };

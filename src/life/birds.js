@@ -8,7 +8,8 @@ import { U } from '../core/uniforms.js';
 import { rng, smoothstep, clamp, lerp } from '../core/math.js';
 import { skyLib } from '../sky/lib.js';
 import { cameraAt, FILM_LENGTH } from '../film/camera.js';
-import { LAP, pathAt, tangentAt, travel } from '../whale/swim.js';
+import { LAP, swim, FILM } from '../whale/swim.js';
+import { Scatter, EXTRA } from '../ride/scatter.js';
 import { TOWER } from '../world/town.js';
 
 function gullGeometry() {
@@ -114,8 +115,10 @@ const FLOCKS = [
   [-60, 52, 250, 60, 16], [160, 60, 260, 70, 16], [-330, 70, 330, 80, 14], [330, 70, 60, 60, 12], [60, 110, 420, 110, 18],
 ];
 
+const UP = 1.5; // the second of the film's lap at which the pigeons go up
+
 export function buildBirds(working) {
-  const r = rng(77), birds = [], STEP = 1 / 20;
+  const r = rng(77), birds = [], STEP = 1 / 20, scatter = new Scatter(birds, UP);
   const views = Array.from({ length: Math.round(FILM_LENGTH / STEP) + 1 }, (_, i) => cameraAt(i * STEP).pos);
   const p = new THREE.Vector3();
   const clear = (path, size) => {
@@ -158,21 +161,20 @@ export function buildBirds(working) {
   for (let i = 0; i < 12; i++) {
     const back = 4 + r() * 44, side = (i % 2 ? 1 : -1) * (21 + r() * 14), up = (r() - 0.35) * 17, w = r() * 9;
     const along = ([k, lift]) => (t, out) => {
-      const d = travel(t) - back + Math.sin(t * 0.23 + w) * 7, f = tangentAt(d);
+      const by = swim.by, d = by.travel(t) - back + Math.sin(t * 0.23 + w) * 7, f = by.tangent(d);
       const s = side * k + Math.sin(t * 0.31 + w * 2) * 4;
-      return pathAt(d, out).add(new THREE.Vector3(-f.z * s, up + lift + Math.sin(t * 0.6 + w) * 2.2, f.x * s));
+      return by.path(d, out).add(new THREE.Vector3(-f.z * s, up + lift + Math.sin(t * 0.6 + w) * 2.2, f.x * s));
     };
     add([[1, 0], [-1, 0], [1.5, 6], [-1.5, 6], [1.2, -9], [-1.2, -9], [2, 12], [-2, 12], [2.4, -6], [-2.4, -6]].map(along), { size: 1 });
   }
 
   // the pigeons of the bell tower: sitting in rows, then all in the air at once, round the roofs, and home again
-  const UP = 1.5;
   for (let i = 0; i < 74; i++) {
     const side = i % 4, f = (r() - 0.5) * 5.2, edge = 2.96, level = TOWER.y + [25, 16.5, 30.75][i % 3];
     const c = Math.cos((side * Math.PI) / 2 + 0.06), s = Math.sin((side * Math.PI) / 2 + 0.06);
     const sx = TOWER.x + c * edge - s * f, sz = TOWER.z + s * edge + c * f, sy = level + 0.11;
     const a0 = Math.atan2(sz - TOWER.z, sx - TOWER.x), spin = 0.72 + r() * 0.1, rr = 13 + r() * 9, rise = -4 + r() * 13, late = r() * 1.1, w = r() * 6.28;
-    const clock = (t) => { const tl = ((t % LAP) + LAP) % LAP; return [tl - UP - late, 1 - smoothstep(66, 74, tl - late * 2)]; };
+    const clock = (t) => { const tl = swim.by === FILM ? ((t % LAP) + LAP) % LAP : t - scatter.startled + UP; return [tl - UP - late, 1 - smoothstep(66, 74, tl - late * 2)]; };
     const burst = (lift) => (t, out) => {
       const [u, home] = clock(t), open = smoothstep(0, 4.2, u) * home;
       if (open <= 0) return out.set(sx, sy, sz);
@@ -188,10 +190,10 @@ export function buildBirds(working) {
     });
   }
 
-  const n = birds.length, g = gullGeometry();
+  const n = birds.length + EXTRA, g = gullGeometry();
   const attr = (name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
   const at = attr('aAt'), rot = attr('aRot'), kind = attr('aKind');
-  g.setAttribute('aDark', new THREE.InstancedBufferAttribute(new Float32Array(birds.map((b) => b.dark)), 1));
+  g.setAttribute('aDark', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: n }, (_, i) => birds[i]?.dark ?? 0)), 1));
   g.instanceCount = n;
   const m = new THREE.NodeMaterial();
   m.side = THREE.DoubleSide;
@@ -200,17 +202,21 @@ export function buildBirds(working) {
   m.fragmentNode = shade({ wp: varying(wp, 'vBirdP'), tint: varying(attribute('tint', 'vec3'), 'vBirdT'), dark: varying(attribute('aDark', 'float'), 'vBirdD'), cam: U.camPos });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
-  console.log(`[birds] ${n}`);
+  console.log(`[birds] ${birds.length}`);
 
   const p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3();
   const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), bank = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
   return {
     mesh,
     update(t) {
+      // a ridden whale ploughs through them, and they get out of its way
+      const ridden = swim.by !== FILM, mix = ridden ? scatter.to(swim.by, t) : 0;
       birds.forEach((b, i) => {
         b.path(t, p0);
         b.path(t + 0.1, p1);
         fwd.subVectors(p1, p0);
+        const s = ridden ? scatter.bird(i, mix) : null;
+        if (s) fwd.addScaledVector(s.vel, 0.1);
         if (fwd.lengthSq() < 1e-6) fwd.set(Math.cos(b.phase), 0, Math.sin(b.phase));
         fwd.normalize();
         side.crossVectors(fwd, up.set(0, 1, 0)).normalize();
@@ -218,12 +224,29 @@ export function buildBirds(working) {
         b.path(t + 0.6, p1);
         const turn = p1.sub(p0).normalize().dot(side);
         q.setFromRotationMatrix(mat.makeBasis(fwd, up, side)).multiply(bank.setFromAxisAngle(X, clamp(turn * 1.4, -0.7, 0.7)));
-        at.setXYZW(i, p0.x, p0.y, p0.z, b.phase);
+        if (s) p0.add(s.off);
+        at.setXYZW(i, p0.x, p0.y, p0.z, b.phase + (s ? s.flaps : 0));
         rot.setXYZW(i, q.x, q.y, q.z, q.w);
-        kind.setXYZW(i, b.size, b.beats, b.glide, b.wings ? b.wings(t) : 1);
+        kind.setXYZW(i, b.size, b.beats, s ? b.glide * (1 - s.fright) : b.glide, b.wings ? b.wings(t) : 1);
       });
+      // the flocks it meets on the way
+      for (let k = 0; k < EXTRA; k++) {
+        const i = birds.length + k, s = ridden ? scatter.gull(k, mix) : null;
+        if (!s) { at.setXYZW(i, 0, -500, 0, 0); rot.setXYZW(i, 0, 0, 0, 1); kind.setXYZW(i, 0, 1, 0, 0); continue; }
+        fwd.copy(s.vel).setY(s.vel.y * 0.6);
+        if (fwd.lengthSq() < 1e-4) fwd.set(1, 0, 0);
+        fwd.normalize();
+        side.crossVectors(fwd, up.set(0, 1, 0)).normalize();
+        up.crossVectors(side, fwd);
+        q.setFromRotationMatrix(mat.makeBasis(fwd, up, side)).multiply(bank.setFromAxisAngle(X, s.bank));
+        at.setXYZW(i, s.off.x, s.off.y, s.off.z, s.flaps);
+        rot.setXYZW(i, q.x, q.y, q.z, q.w);
+        kind.setXYZW(i, s.size, 8.5, 0.9 * (1 - s.fright), 1);
+      }
       at.needsUpdate = rot.needsUpdate = kind.needsUpdate = true;
     },
+    /** What has just been startled, for the ears: how much, and where. */
+    get alarm() { return scatter.alarm; },
     /** For the flight check: the closest bird to a point at time t, in metres. */
     nearest(t, from) {
       let best = { dist: 1e9, kind: '' };

@@ -2,7 +2,7 @@
 // hills are solid, and it can also be told to keep company with the whale.
 import * as THREE from 'three/webgpu';
 import { groundHeight } from '../world/land.js';
-import { pathAt, tangentAt, travel } from '../whale/swim.js';
+import { swim } from '../whale/swim.js';
 import { LENGTH } from '../whale/anatomy.js';
 
 const clamp = (v, a = -1, b = 1) => Math.min(b, Math.max(a, v));
@@ -13,6 +13,7 @@ export class FreeFlight {
   constructor(surface, roofs) {
     this.surface = surface;
     this.roofs = roofs;
+    this.berth = 1; // how much room the whale is given; grows from nothing when you have just got off its back
     this.pos = new THREE.Vector3(60, 66, 40);
     this.vel = new THREE.Vector3();
     this.yaw = 0;
@@ -108,10 +109,13 @@ export class FreeFlight {
   }
 
   /** Take over from a film pose, so there is never a jump. */
-  takeOver({ pos, look, fov }) {
+  takeOver({ pos, look, fov }, { vel = null, berth = 1, roll = 0 } = {}) {
     this.pos.copy(pos);
     this.aim(look);
     this.vel.set(0, 0, 0);
+    if (vel) this.vel.copy(vel);
+    this.berth = berth;
+    this.roll = -roll;
     this.fov = fov;
     this.beside = false;
     this.join = 1;
@@ -157,7 +161,7 @@ export class FreeFlight {
       o.far = clamp(o.far * Math.exp(-ahead * dt * 0.7 * fast), 17, 75);
       o.round += side * dt * 0.5 * fast;
       o.up = clamp(o.up + rise * dt * 0.5 * fast, -0.95, 1.2);
-      const d = travel(t) - 0.3 * LENGTH, mid = pathAt(d), f = tangentAt(d).setY(0).normalize();
+      const by = swim.by, d = by.travel(t) - 0.3 * LENGTH, mid = by.path(d), f = by.tangent(d).setY(0).normalize();
       const r = new THREE.Vector3(-f.z, 0, f.x);
       // further off ahead and behind than at its side: it is a long animal
       const along = Math.cos(o.round), far = o.far * (1 + 0.45 * along * along);
@@ -180,10 +184,12 @@ export class FreeFlight {
     want.y += rise;
     if (want.lengthSq() > 1) want.normalize();
     want.multiplyScalar(17 * this.pace * fast);
-    this.vel.lerp(want, 1 - Math.exp(-dt * 2.6));
+    // just off its back you are still going as fast as it was
+    this.vel.lerp(want, 1 - Math.exp(-dt * (0.5 + 2.1 * this.berth ** 3)));
     const before = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);
     this.collide(before);
+    this.berth = Math.min(1, this.berth + dt / 1.6);
     this.keepOff(t);
 
     const lean = clamp((this.turn / Math.max(dt, 0.001)) * 6, -16, 16) + side * 6;
@@ -214,7 +220,7 @@ export class FreeFlight {
   /** The whale is solid too. */
   keepOff(t) {
     for (let s = 0; s <= 1.0001; s += 0.1) {
-      const c = pathAt(travel(t) - s * LENGTH), room = 8.5 - 4 * Math.abs(s - 0.35), d = this.pos.distanceTo(c);
+      const c = swim.by.path(swim.by.travel(t) - s * LENGTH), room = (8.5 - 4 * Math.abs(s - 0.35)) * this.berth, d = this.pos.distanceTo(c);
       if (d < room && d > 0.01) this.pos.sub(c).multiplyScalar(room / d).add(c);
     }
   }

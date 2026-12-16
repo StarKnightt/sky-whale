@@ -5,7 +5,7 @@ import { wgslFn, texture, sampler, attribute, varying } from 'three/tsl';
 import { U } from '../core/uniforms.js';
 import { noise2, smoothstep } from '../core/math.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
-import { poseAt, finPointWorld, flukePointWorld, LAP } from './swim.js';
+import { poseAt, finPointWorld, flukePointWorld, swim } from './swim.js';
 
 // where each trail starts: flipper (side, share along it) or fluke (side, share along it, share of the body's length).
 // clear: how much of it is left away from the cloud
@@ -91,6 +91,8 @@ export class Wisps {
   }
 
   update(t, camera) {
+    // somebody else took over the whale: where its tips were is the same, where they will be is not
+    if (this.by !== swim.by) { this.by = swim.by; this.cache.clear(); }
     const eye = camera.position, line = this.line, along = new THREE.Vector3(), across = new THREE.Vector3(), view = new THREE.Vector3();
     const speed = this.where(0, t, along).distanceTo(this.where(0, t - 1, across));
     for (let s = 0; s < SOURCES.length; s++) {
@@ -108,9 +110,8 @@ export class Wisps {
         along.copy(line[Math.max(0, i - 1)]).sub(line[Math.min(N - 1, i + 1)]);
         view.copy(eye).sub(p).normalize();
         across.copy(view).cross(along).normalize();
-        // heavy with cloud at the start of every lap and again as it dives, next to nothing in between
-        const tl = ((when % LAP) + LAP) % LAP;
-        const wet = Math.max(1 - smoothstep(1, 6.5, tl), smoothstep(LAP - 5, LAP, tl), 0.7 * smoothstep(47.5, 53, tl) * (1 - smoothstep(62, 70, tl)));
+        // heavy with cloud where it leaves one, next to nothing in clear air
+        const wet = swim.by.wet(when);
         const half = (0.1 + (0.35 + 0.85 * wet) * Math.pow(age, 0.8)) * (0.6 + 0.9 * noise2(when * 2.1 + s * 3.1, 4.4)) * (0.6 + 0.4 * src.w);
         // away from the cloud there is only now and then a short curl, and it never lets go of the tip it comes from
         const curl = src.clear * smoothstep(0.5, 0.8, noise2(t * 0.42 + s * 5.3, 9.1)) * Math.max(0, 1 - age / 0.7) ** 2;

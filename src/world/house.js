@@ -80,7 +80,7 @@ function tiledRoof(m, rand, w, d, h, wall, roof, hip, age) {
       const i = Math.min(SEG - 1, Math.floor(((x - a) / (b - a)) * SEG));
       const y = eave(i, z)[1] + (eave(i + 1, z)[1] - eave(i, z)[1]) * (((x - a) / (b - a)) * SEG - i);
       if (rand() < 0.06) continue;
-      const lip = z + (rand() - 0.5) * 0.09 + Math.sign(z) * 0.1, ty = y - 0.09 + (rand() - 0.5) * 0.04;
+      const lip = z + Math.sign(z) * rand() * 0.015, ty = y - 0.11 + (rand() - 0.5) * 0.02;
       const tip = [[x - 0.11, ty, lip], [x + 0.11, ty, lip], [x + 0.07, ty + 0.13, lip], [x - 0.07, ty + 0.13, lip]];
       m.face(z > 0 ? tip : tip.reverse(), tone(roof, 0.6 + rand() * 0.7), MAT.stone);
     }

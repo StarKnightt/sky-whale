@@ -74,7 +74,13 @@ fn gullVertex(p: vec3f, flap: f32, at: vec4f, rot: vec4f, kind: vec4f, time: f32
     q.y = p.y + sin(a1) * inner + sin(a2) * outer;
     q.z = sign(p.z) * (cos(a1) * inner + cos(a2) * outer);
   }
-  if (kind.w < 0.5) { q.z *= 0.22; q.y = p.y; }
+  if (kind.w < 0.5) {
+    // sitting: wings laid back along the body, breast up
+    if (abs(flap) > 0.001) { q = vec3f(0.13 + (p.x - 0.1) * 0.55 - s * 0.52, 0.05 - (0.17 - p.x) * 0.16, sign(p.z) * (0.088 - s * 0.055)); }
+    let up = vec2f(0.84, 0.54);
+    q = vec3f(q.x * up.x - q.y * up.y, q.x * up.y + q.y * up.x, q.z);
+    if (p.x > 0.2) { q.x += (p.x - 0.2) * 0.3; q.y -= (p.x - 0.2) * 0.35; }
+  }
   q.y -= sin(beat) * amp * 0.03;
   // quaternion rotate, then place
   let t = 2.0 * cross(rot.xyz, q);
@@ -162,9 +168,9 @@ export function buildBirds(working) {
   // the pigeons of the bell tower: sitting in rows, then all in the air at once, round the roofs, and home again
   const UP = 1.5;
   for (let i = 0; i < 74; i++) {
-    const side = i % 4, f = (r() - 0.5) * 5.2, edge = 3.05, level = [TOWER.y + 25.6, TOWER.y + 16.5, TOWER.y + 30.9][i % 3];
+    const side = i % 4, f = (r() - 0.5) * 5.2, edge = 2.96, level = TOWER.y + [25, 16.5, 30.75][i % 3];
     const c = Math.cos((side * Math.PI) / 2 + 0.06), s = Math.sin((side * Math.PI) / 2 + 0.06);
-    const sx = TOWER.x + c * edge - s * f, sz = TOWER.z + s * edge + c * f, sy = level + 0.16;
+    const sx = TOWER.x + c * edge - s * f, sz = TOWER.z + s * edge + c * f, sy = level + 0.11;
     const a0 = Math.atan2(sz - TOWER.z, sx - TOWER.x), spin = 0.72 + r() * 0.1, rr = 13 + r() * 9, rise = -4 + r() * 13, late = r() * 1.1, w = r() * 6.28;
     const clock = (t) => { const tl = ((t % LAP) + LAP) % LAP; return [tl - UP - late, 1 - smoothstep(66, 74, tl - late * 2)]; };
     const burst = (lift) => (t, out) => {
@@ -177,7 +183,7 @@ export function buildBirds(working) {
       return out.set(lerp(sx, TOWER.x + Math.cos(a) * R + ox, k), lerp(sy, level - 2 + (rise + lift + Math.sin(u * 0.9 + w) * 3) * open, k), lerp(sz, TOWER.z + Math.sin(a) * R + oz, k));
     };
     add([0, -5, 7].map(burst), {
-      size: 0.62, beats: 17 + r() * 4, glide: 0.35, dark: r() < 0.14 ? 0.12 : 0.26 + r() * 0.3, name: 'pigeon',
+      size: 0.5, beats: 17 + r() * 4, glide: 0.35, dark: r() < 0.14 ? 0.15 : 0.5 + r() * 0.4, name: 'pigeon',
       wings: (t) => { const [u, home] = clock(t); return u > 0 && home > 0 ? 1 : 0; },
     });
   }

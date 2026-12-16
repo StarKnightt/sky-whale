@@ -6,7 +6,7 @@ import { U } from '../core/uniforms.js';
 import { skyLib, shadowLib, lightInputs } from '../sky/lib.js';
 import { heightLib } from './heights.js';
 
-export const MAT = { plaster: 0, tile: 1, glass: 2, wood: 3, paint: 4, stone: 5, metal: 6, cloth: 7, lamp: 8, leaf: 9, cobble: 10, net: 11, hull: 12, sail: 13 };
+export const MAT = { plaster: 0, tile: 1, glass: 2, wood: 3, paint: 4, stone: 5, metal: 6, cloth: 7, lamp: 8, leaf: 9, cobble: 10, net: 11, hull: 12, sail: 13, rock: 14 };
 
 const V = (a) => (a.isVector3 ? a : new THREE.Vector3(...a));
 const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3(), uu = new THREE.Vector3(), vv = new THREE.Vector3();
@@ -268,9 +268,10 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     col = mix(col, vec3f(0.4, 0.38, 0.24), smoothstep(0.55, 0.78, n1.g + (n2.a - 0.5) * 0.5) * (0.2 + age * 0.55));
     col = mix(col, vec3f(0.06, 0.085, 0.018), smoothstep(0.6, 0.76, n4.a + (1.0 - abs(lane - 0.5) * 2.0 - 0.5) * -0.25) * smoothstep(0.35, 0.9, age) * 0.85);
     let lip = 1.0 - smoothstep(0.0, 0.24, row);
-    let gap = smoothstep(0.32, 0.5, abs(lane - 0.5));
-    col *= 1.0 - lip * 0.5 * near - gap * 0.48 * near;
-    n = normalize(n + T * sin((lane - 0.5) * 3.14159) * 0.75 * near + B * (row - 0.5) * 0.35 * near - (T * grain.x + B * grain.y) * 0.8 * near);
+    // half-round barrels: the crowns catch the sky, the valleys between them hardly see it
+    let barrel = cos((lane - 0.5) * 3.14159);
+    col *= mix(1.0, 0.3 + 0.86 * pow(barrel, 0.75), near) * (1.0 - lip * 0.55 * near);
+    n = normalize(n + T * sin((lane - 0.5) * 3.14159) * 1.15 * near + B * (row - 0.5) * 0.35 * near - (T * grain.x + B * grain.y) * 0.8 * near);
   } else if (m == 3) {
     // old paint on boards, scoured back to grey wood
     let plank = fract(uvv.x * 5.5);
@@ -286,6 +287,12 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     col *= (0.66 + 0.55 * r) * (0.72 + 0.55 * n2.r) * (1.0 - mortar * 0.38 * near);
     col = mix(col, col * vec3f(0.62, 0.68, 0.4), smoothstep(0.55, 0.75, n1.g) * 0.7);
     n = normalize(n - (T * grain.x + B * grain.y) * 2.2 * near);
+  } else if (m == 14) {
+    // quarried rock: broken faces, stained and pitted, no courses
+    col *= (0.55 + 0.75 * n2.r) * (0.75 + 0.5 * n3.r);
+    col = mix(col, vec3f(0.3, 0.27, 0.22) * (0.6 + 0.6 * n2.a), smoothstep(0.55, 0.7, n1.r * 0.5 + n3.g * 0.5) * 0.6);
+    col *= 1.0 - smoothstep(0.62, 0.74, n2.g) * 0.4;
+    n = normalize(n - (T * grain.x + B * grain.y) * 3.2 * near);
   } else if (m == 4) {
     // painted metal and hull paint, chipped and rust-run
     col *= 0.86 + 0.24 * n1.r;
@@ -339,7 +346,7 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
   }
   // wet and weedy just above the water
   let wet = 1.0 - smoothstep(0.25, 0.75, wp.y + (n2.r - 0.5) * 0.35);
-  if (m == 5) { col = mix(col, vec3f(0.04, 0.05, 0.02), wet * 0.8); }
+  if (m == 5 || m == 14) { col = mix(col, vec3f(0.04, 0.05, 0.02), wet * 0.8); }
 
   let shadow = sunAt(wp + normalize(nrm) * select(-0.45, 0.45, dot(nrm, V) > 0.0), 1.2, smat, smap, sh, wmat, wmap, vol, sv);
   let lit = max(dot(n, SUN), 0.0);

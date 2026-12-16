@@ -104,13 +104,21 @@ fn waterShade(wp: vec3f, base: vec2f, cam: vec3f,
 
   // what the pixel cannot resolve becomes roughness
   let alpha = sqrt(0.0014 + 0.014 * smoothstep(40.0, 500.0, dist) + 0.03 * smoothstep(500.0, 3200.0, dist));
-  let shadow = sunAt(wp + vec3f(0.0, 0.6, 0.0), 2.0, smat, smap, sh, wmat, wmap, vol, sv);
+  let shadow = sunAt(wp + vec3f(0.0, 0.6, 0.0), 6.0, smat, smap, sh, wmat, wmap, vol, sv);
 
   // reflection: the far sky, the near clouds standing over the bay, and the land
   var R = reflect(-V, N);
   R.y = abs(R.y) + 0.012;
   R = normalize(R);
   var refl = skyWithClouds(R, dome, ssky, alpha * 14.0 + 0.5).rgb;
+  // far out every pixel holds a thousand wave faces: what they mirror runs together, upward most of all
+  let smear = 0.85 * smoothstep(50.0, 420.0, dist);
+  if (smear > 0.02) {
+    let Rs = vec3f(-R.z, 0.0, R.x);
+    let wide = (skyWithClouds(normalize(R + Rs * 0.11 + vec3f(0.0, 0.07, 0.0)), dome, ssky, 5.0).rgb + skyWithClouds(normalize(R - Rs * 0.12 + vec3f(0.0, 0.13, 0.0)), dome, ssky, 5.0).rgb
+      + skyWithClouds(normalize(R + Rs * 0.04 + vec3f(0.0, 0.26, 0.0)), dome, ssky, 5.5).rgb + skyWithClouds(normalize(R - Rs * 0.28 + vec3f(0.0, 0.2, 0.0)), dome, ssky, 5.5).rgb + skyWithClouds(normalize(R + Rs * 0.3 + vec3f(0.0, 0.18, 0.0)), dome, ssky, 5.5).rgb) * 0.2;
+    refl = mix(refl, wide, smear);
+  }
   let cloud = reflectCloud(wp, R, vol, sv);
   // far out the swell smears the mirrored cloud into nothing much
   refl = mix(refl, cloud.rgb, cloud.a * mix(0.85, 0.3, smoothstep(160.0, 900.0, dist)));

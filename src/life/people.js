@@ -57,7 +57,7 @@ fn pivotAt(p: vec3f, dir: bool) -> vec3f { return select(p, vec3f(0.0), dir); }
 fn personPose(p0: vec3f, bone: f32, at: vec4f, gait: vec4f, size: f32, dir: bool) -> vec3f {
   var p = p0;
   let b = i32(bone + 0.5);
-  let w = sin(gait.x) * gait.y;
+  let w = sin(gait.x) * max(gait.y, 0.0);
   let lean = gait.z * 0.16;
   if (b == 1) { p = swing(p, pivotAt(vec3f(0.0, 0.9, 0.0), dir), w * 0.5); }
   else if (b == 2) { p = swing(p, pivotAt(vec3f(0.0, 0.9, 0.0), dir), -w * 0.5); }
@@ -67,11 +67,13 @@ fn personPose(p0: vec3f, bone: f32, at: vec4f, gait: vec4f, size: f32, dir: bool
     if (b == 5) { p = swing(p, pivotAt(vec3f(-0.02, 1.5, 0.0), dir), gait.z * 0.75); }
     p = swing(p, pivotAt(vec3f(0.0, 0.95, 0.0), dir), lean);
   }
+  // flat on their back: head along +x, face to the sky
+  if (gait.y < -0.5) { p = select(vec3f(p.y - 0.9, p.x + 0.12, -p.z), vec3f(p.y, p.x, -p.z), dir); }
   let c = cos(at.w);
   let s = sin(at.w);
   let r = vec3f(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);
   if (dir) { return r; }
-  return r * size + at.xyz + vec3f(0.0, abs(cos(gait.x)) * 0.035 * gait.y, 0.0);
+  return r * size + at.xyz + vec3f(0.0, abs(cos(gait.x)) * 0.035 * max(gait.y, 0.0), 0.0);
 }
 `);
 const place = wgslFn(/* wgsl */`
@@ -122,8 +124,9 @@ export function buildPeople(deps, town) {
   }
   // standing: the square, the sand, the water's edge, balconies and roofs, the end of the breakwater
   for (let i = 0; i < 84; i++) add({ spot: [lerp(SQUARE.x0 + 1, SQUARE.x1 - 1, r()), SQUARE.level + 0.12, rowZ(13, 2.1 + r() * 1.15)] });
-  for (const [x, , z] of town.beach.umbrellas) {
-    if (r() < 0.6) { const px = x + (r() - 0.5) * 2.6, pz = z + 1.3 + r() * 1.6; add({ spot: [px, groundHeight(px, pz), pz], bare: true }); }
+  for (const [x, y, z] of town.beach.umbrellas) {
+    for (const s of [-0.85, 0.85]) if (r() < 0.5) add({ spot: [x + s, y + 0.36, z + 0.42], bare: true, flat: true });
+    if (r() < 0.26) { const px = x + (r() - 0.5) * 2.6, pz = z + 1.3 + r() * 1.6; add({ spot: [px, groundHeight(px, pz), pz], bare: true }); }
   }
   for (let i = 0; i < 60; i++) {
     const x = 122 + r() * 186, z = beachLine(x, 1.5 + r() * 5.5);
@@ -193,7 +196,7 @@ export function buildPeople(deps, town) {
       const lap = Math.floor(t / LAP), tl = t - lap * LAP, f = clamp(tl / DT, 0, N - 0.001), i0 = Math.floor(f), k = f - i0;
       for (let i = 0; i < n; i++) {
         const p = list[i], awe = lerp(p.awe[i0], p.awe[i0 + 1], k);
-        let pos = p.spot, heading = p.face, stride = 0, walk = 0;
+        let pos = p.spot, heading = p.face, stride = 0, walk = p.flat ? -1 : 0;
         if (p.at) {
           // up and down the same stretch
           const gone = p.walked[N] * lap + lerp(p.walked[i0], p.walked[i0 + 1], k) + p.phase * 4, len = Math.max(1, Math.abs(p.b - p.a));
@@ -203,11 +206,12 @@ export function buildPeople(deps, town) {
           heading = Math.atan2(-(on[2] - pos[2]) * way, (on[0] - pos[0]) * way);
           stride = gone * 4.4;
           walk = 1 - awe;
-        } else heading += Math.sin(t * 0.13 + p.phase) * 0.5;
+        } else if (p.flat) heading = Math.PI / 2 + (p.phase - 3.14) * 0.03;
+        else heading += Math.sin(t * 0.13 + p.phase) * 0.5;
         const dx = whale.x - pos[0], dy = whale.y - pos[1], dz = whale.z - pos[2];
         let d = Math.atan2(-dz, dx) - heading;
         d -= Math.round(d / 6.28319) * 6.28319;
-        const up = smoothstep(0.1, 0.9, awe), o = i * 4;
+        const up = p.flat ? 0 : smoothstep(0.1, 0.9, awe), o = i * 4;
         A[o] = pos[0];
         A[o + 1] = pos[1];
         A[o + 2] = pos[2];
@@ -215,7 +219,7 @@ export function buildPeople(deps, town) {
         M[o] = stride;
         M[o + 1] = walk;
         M[o + 2] = up * clamp(Math.atan2(dy, Math.hypot(dx, dz)) * 0.95, 0, 1.15);
-        M[o + 3] = p.arm * smoothstep(0.55, 1, awe) * (0.75 + 0.25 * Math.sin(t * (p.arm === 2 ? 5 : 0.7) + p.phase));
+        M[o + 3] = p.flat ? 0 : p.arm * smoothstep(0.55, 1, awe) * (0.75 + 0.25 * Math.sin(t * (p.arm === 2 ? 5 : 0.7) + p.phase));
       }
       at.needsUpdate = move.needsUpdate = true;
     },

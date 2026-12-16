@@ -85,7 +85,7 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let cc = uv - 0.5;
   let r2 = dot(cc, cc);
   // a touch of lens colour fringing toward the corners
-  let off = cc * r2 * 0.0042;
+  let off = cc * r2 * 0.0014;
   var col = vec3f(
     textureSampleLevel(src, s, uv - off, 0.0).r,
     textureSampleLevel(src, s, uv, 0.0).g,

@@ -85,16 +85,20 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
           sun1 *= mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
         }
         // what stands in the way of the open sky just above this spot, near and a little further: lumps shade the clefts under them
-        let up1 = q + lift * 5.0;
-        let up2 = q + lift * 14.0;
-        let v1 = textureSampleLevel(vol, sv, (up1 - CBOX0) / size, 0.0).r;
-        let v2 = textureSampleLevel(vol, sv, (up2 - CBOX0) / size, 0.0).r;
-        let e1 = textureSampleLevel(det, sr, (up1 + drift) / 47.0, 0.0).r;
-        let e2 = textureSampleLevel(det, sr, (up2 + drift) / 47.0, 0.0).r;
-        let e3 = textureSampleLevel(det, sr, (up1 + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0).r;
-        let o1 = v1 - ((1.0 - e1) * 14.5 + (1.0 - e3) * 7.0 - 9.0);
-        let o2 = v2 - ((1.0 - e2) * 14.5 - 5.0);
-        let shut = smoothstep(-4.5, 4.5, o1) * 0.55 + smoothstep(-8.0, 9.0, o2) * 0.45;
+        // (only while there is light left to shape: deep inside nobody sees the difference)
+        var shut = 0.62;
+        if (T > 0.22) {
+          let up1 = q + lift * 5.0;
+          let up2 = q + lift * 14.0;
+          let v1 = textureSampleLevel(vol, sv, (up1 - CBOX0) / size, 0.0).r;
+          let v2 = textureSampleLevel(vol, sv, (up2 - CBOX0) / size, 0.0).r;
+          let e1 = textureSampleLevel(det, sr, (up1 + drift) / 47.0, 0.0).r;
+          let e2 = textureSampleLevel(det, sr, (up2 + drift) / 47.0, 0.0).r;
+          let e3 = textureSampleLevel(det, sr, (up1 + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0).r;
+          let o1 = v1 - ((1.0 - e1) * 14.5 + (1.0 - e3) * 7.0 - 9.0);
+          let o2 = v2 - ((1.0 - e2) * 14.5 - 5.0);
+          shut = smoothstep(-4.5, 4.5, o1) * 0.55 + smoothstep(-8.0, 9.0, o2) * 0.45;
+        }
         let relief = mix(1.5, 0.6, shut);
         let open = exp(-v.b * 1.1);
         // shade is the colour of the sky, cooler and greyer than the light, with a little warmth from the sea and the town below

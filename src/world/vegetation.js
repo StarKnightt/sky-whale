@@ -10,37 +10,39 @@ import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
 import { groundHeight, inland, wildness, isBeach, shoreZ, QUAY } from './land.js';
 
 function leafTexture(seed, { count, length, width, colors, spread = 1 }) {
-  const size = 256;
+  const size = 256, fine = 2;
   const c = document.createElement('canvas');
-  c.width = c.height = size;
+  c.width = c.height = size * fine;
   const g = c.getContext('2d');
+  g.scale(fine, fine);
   const r = rng(seed);
   // a few twigs
   g.strokeStyle = 'rgb(70,52,32)';
-  g.lineWidth = 3;
-  for (let i = 0; i < 9; i++) {
+  g.lineWidth = 1.6;
+  for (let i = 0; i < 14; i++) {
     g.beginPath();
     g.moveTo(128, 190);
     g.quadraticCurveTo(128 + (r() - 0.5) * 90, 150, 128 + (r() - 0.5) * 190, 40 + r() * 130);
     g.stroke();
   }
   // leaves in clumps, darker underneath and in the middle
-  const clumps = Array.from({ length: 16 }, () => {
-    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 78 * spread;
-    return [128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.82, 20 + r() * 24];
+  // small loose clumps with daylight between them, so a card never reads as one giant leaf
+  const clumps = Array.from({ length: 46 }, () => {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 104 * spread;
+    return [128 + Math.cos(a) * d, 128 + Math.sin(a) * d * 0.86, 7 + r() * 13];
   });
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count * 3; i++) {
     const [cx, cy, cr] = clumps[i % clumps.length];
     const a = r() * Math.PI * 2, d = Math.sqrt(r()) * cr;
     const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
     const base = colors[(r() * colors.length) | 0];
-    const shade = 0.62 + (1 - y / size) * 0.6 + (r() - 0.5) * 0.3 + (i / count - 0.5) * 0.3;
+    const shade = 0.62 + (1 - y / size) * 0.6 + (r() - 0.5) * 0.3 + (i / count / 3 - 0.5) * 0.3;
     g.fillStyle = `rgb(${base.map((v) => Math.min(255, v * shade) | 0).join(',')})`;
     g.save();
     g.translate(x, y);
     g.rotate(r() * Math.PI * 2);
     g.beginPath();
-    g.ellipse(0, 0, length * (0.6 + r() * 0.8), width * (0.6 + r() * 0.8), 0, 0, Math.PI * 2);
+    g.ellipse(0, 0, length * (0.35 + r() * 0.4), width * (0.35 + r() * 0.4), 0, 0, Math.PI * 2);
     g.fill();
     g.restore();
   }
@@ -60,7 +62,7 @@ function frondTexture() {
   for (let i = 0; i < 150; i++) {
     const f = i / 150, x = 6 + f * 238, side = i % 2 ? 1 : -1, len = 58 * Math.sin(Math.PI * Math.pow(0.12 + f * 0.86, 0.8)) + 6;
     const k = 0.7 + r() * 0.5;
-    g.strokeStyle = `rgb(${[92, 108, 44].map((v) => (v * k) | 0).join(',')})`;
+    g.strokeStyle = `rgb(${[80, 94, 42].map((v) => (v * k) | 0).join(',')})`;
     g.lineWidth = 2.6;
     g.beginPath();
     g.moveTo(x, 64);
@@ -94,7 +96,7 @@ fn leafShade(wp: vec3f, nrm: vec3f, uvv: vec2f, part: vec2f, cam: vec3f, leaves:
   var albedo = tex.rgb / max(tex.a, 0.35) * mix(vec3f(0.66, 0.72, 0.62), vec3f(1.1, 0.96, 0.74), tint) * mix(0.42, 1.0, part.y);
   if (part.x < 0.5) { albedo = vec3f(0.12, 0.08, 0.052) * (0.8 + 0.4 * tint); }
   let wrap = clamp((dot(n, SUN) + 0.3) / 1.3, 0.0, 1.0);
-  let through = pow(max(dot(-V, SUN), 0.0), 3.0) * 0.85 * part.x;
+  let through = pow(max(dot(-V, SUN), 0.0), 3.0) * 0.45 * part.x;
   let amb = mix(GNDAMB, SKYAMB, n.y * 0.5 + 0.5) * mix(0.35, 1.0, part.y);
   var col = albedo * (SUNCOL * (wrap * 0.85 + through) * shadow + amb * 0.85);
   col = aerial(col, cam, wp);
@@ -151,7 +153,7 @@ function thicketGeometry() {
   return mergeGeometries(cluster(r, 9, 2.6, 0.8, 2.6, [0, 0.7, 0], 2.9));
 }
 
-const bushGeometry = () => mergeGeometries(cluster(rng(7), 14, 1.0, 0.75, 1.0, [0, 0.45, 0], 1.25));
+const bushGeometry = () => mergeGeometries(cluster(rng(7), 22, 1.0, 0.75, 1.0, [0, 0.45, 0], 1.0));
 
 function pineGeometry() {
   const r = rng(23);

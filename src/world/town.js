@@ -351,36 +351,78 @@ function breakwater(blocks, rand) {
       if (p % 3 === 1) lampPost(m, 0, 3.2, 2.6);
       for (let k = 0; k < 15; k++) {
         const s = 1.3 + rand() * 1.9, side = k % 4 === 0 ? 1 : -1;
-        boulder(m, rand, (rand() - 0.5) * 7, -1.6 + rand() * 2.3 * (side < 0 ? 1 : 0.6), side * (4 + rand() * (side < 0 ? 4.4 : 1.6)), s);
+        boulder(m, rand, (rand() - 0.5) * 7, side < 0 ? -1.2 + rand() * 1.9 : -0.35 + rand() * 0.7, side * (4 + rand() * (side < 0 ? 4.4 : 1.1)), s);
       }
       m.pop();
     }
   }
   const { x, z } = LIGHTHOUSE, m = blocks.at(x, z);
   m.setWear(0.7, 4);
-  m.lathe(x, z, [[13.5, -6], [12.4, 3.2], [0.01, 3.3]], 26, tone(STONE, 1.05), MAT.stone);
+  m.lathe(x, z, [[13.5, -6], [12.4, 3.1], [12.2, 3.1]], 26, tone(STONE, 1.05), MAT.stone);
+  for (let k = 0; k < 26; k++) {
+    const a = (k / 26) * 6.2832, b = ((k + 1) / 26) * 6.2832;
+    m.face([[x, 3.1, z], [x + Math.cos(b) * 12.3, 3.1, z + Math.sin(b) * 12.3], [x + Math.cos(a) * 12.3, 3.1, z + Math.sin(a) * 12.3]], tone(STONE, 0.45), MAT.rock);
+  }
+  // its terrace is paved in worn blocks, row by row, inside a ring of kerb stones
+  for (let gz = -11.4, row = 0; gz <= 11.4; gz += 1.24, row++) {
+    for (let gx = -11.6 + (row % 2) * 0.9 + rand() * 0.3; gx <= 11.6;) {
+      const w = 1.3 + rand() * 0.9, cx = gx + w / 2;
+      if (Math.hypot(Math.abs(cx) + w * 0.3, Math.abs(gz) + 0.4) < 11.5) m.box(x + cx, 3.02, z + gz, w - 0.07, 0.24 + rand() * 0.05, 1.17, tone(STONE, 0.72 + rand() * 0.5), MAT.rock);
+      gx += w;
+    }
+  }
+  for (let k = 0; k < 44; k++) {
+    const a = (k / 44) * 6.2832;
+    m.push([x + Math.cos(a) * 11.95, 0, z + Math.sin(a) * 11.95], -a);
+    m.box(0, 3.0, 0, 0.95, 0.42 + rand() * 0.05, 1.64, tone(STONE, 0.9 + rand() * 0.35), MAT.rock);
+    m.pop();
+  }
   for (let k = 0; k < 70; k++) {
     const a = rand() * 6.283, r = 14 + rand() * 4.6;
     boulder(m, rand, x + Math.cos(a) * r, -1.6 + rand() * 2.2, z + Math.sin(a) * r, 1.4 + rand() * 2);
   }
 }
 
-/** A rough block of rock: a box with every corner knocked about. */
+/** Points in the order that makes the face look away from the middle of its stone. */
+function outward(q) {
+  const [a, b, c] = q, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const out = (u[1] * v[2] - u[2] * v[1]) * a[0] + (u[2] * v[0] - u[0] * v[2]) * a[1] + (u[0] * v[1] - u[1] * v[0]) * a[2];
+  return out < 0 ? q.reverse() : q;
+}
+
+/** A rough block of rock: corners knocked off, tipped whichever way it came to rest. */
 function boulder(m, rand, x, y, z, s) {
-  const c = [];
-  for (let i = 0; i < 8; i++) c.push([((i & 1) - 0.5) * s * (0.8 + rand() * 0.4), ((i >> 1 & 1) - 0.5) * s * (0.6 + rand() * 0.3), ((i >> 2) - 0.5) * s * (0.8 + rand() * 0.4)]);
-  m.push([x, y, z], rand() * 6.28);
+  const sx = s * (0.8 + rand() * 0.5), sy = s * (0.6 + rand() * 0.35), sz = s * (0.75 + rand() * 0.5);
+  const a = (rand() - 0.5) * 1.3, b = (rand() - 0.5) * 1.3, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const at = (p) => { const X = p[0] * ca - p[1] * sa, Y = p[0] * sa + p[1] * ca; return [X, Y * cb - p[2] * sb, Y * sb + p[2] * cb]; };
   const col = tone([0.33, 0.28, 0.21], 0.6 + rand() * 0.6);
-  for (const [a, b, d, e] of [[4, 5, 7, 6], [1, 0, 2, 3], [5, 1, 3, 7], [0, 4, 6, 2], [6, 7, 3, 2]]) m.face([c[a], c[b], c[d], c[e]], col, MAT.stone);
+  m.push([x, y, z], rand() * 6.28);
+  // each corner of the box is cut to a triangle, by a different amount, and every face becomes an eight-sided one
+  const cut = Array.from({ length: 8 }, () => [0, 1, 2].map(() => 0.16 + rand() * 0.34));
+  const p = (i, axis) => at([0, 1, 2].map((k) => { const side = i >> k & 1 ? 0.5 : -0.5; return (side - (k === axis ? Math.sign(side) * cut[i][k] : 0)) * [sx, sy, sz][k]; }));
+  for (let axis = 0; axis < 3; axis++) {
+    const u = (axis + 1) % 3, v = (axis + 2) % 3;
+    for (const side of [0, 1]) {
+      const c = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => side << axis | i << u | j << v);
+      const ring = [p(c[0], v), p(c[0], u), p(c[1], u), p(c[1], v), p(c[2], v), p(c[2], u), p(c[3], u), p(c[3], v)];
+      for (const [i, j, k, l] of [[0, 1, 2, 3], [0, 3, 4, 7], [4, 5, 6, 7]]) m.face(outward([ring[i], ring[j], ring[k], ring[l]]), tone(col, 0.94 + rand() * 0.12), MAT.rock);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    m.face(outward([p(i, 0), p(i, 1), p(i, 2)]), col, MAT.rock);
+  }
   m.pop();
 }
 
 /** Houses along the top of the rocky point, strung out among the pines. */
 function headland(blocks, rand, take, detail) {
-  for (let i = 0; i < 20; i++) {
-    const x = -292 + (i % 10) * 12.5 + rand() * 5, z = (i < 10 ? 92 : 58) + (rand() - 0.5) * 16 - smoothstep(-200, -170, x) * 30;
-    if (inland(x, z) < 15) continue;
+  for (let i = 0; i < 30; i++) {
+    const x = -292 + (i % 10) * 12.5 + rand() * 5, z = [92, 58, 74][(i / 10) | 0] + (rand() - 0.5) * 16 - smoothstep(-200, -170, x) * 30;
+    if (inland(x, z) < 15 || here.some(([a, b]) => Math.hypot(a - x, b - z) < 10)) continue;
+    // only where the ground is level enough to carry a house
     const y = groundHeight(x, z);
+    if ([[6, 0], [-6, 0], [0, 6], [0, -6], [5, 5], [-5, 5]].some(([a, b]) => Math.abs(groundHeight(x + a, z + b) - y) > 2.6)) continue;
+    here.push([x, z]);
     house(blocks.at(x, z), rand, {
       x, y: y - 0.4, z, rot: (rand() - 0.5) * 0.7, w: 8 + rand() * 4, d: 7.5 + rand() * 2, floors: 2 + ((rand() * 2) | 0),
       wall: tone(pick(rand, WALLS), 0.95), roof: pick(rand, ROOFS), detail: detail * 0.5,

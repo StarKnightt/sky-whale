@@ -136,6 +136,16 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   var rock = mix(vec3f(0.07, 0.064, 0.056), vec3f(0.18, 0.154, 0.124), smoothstep(0.34, 0.64, slab * 0.6 + k4.r * 0.4));
   rock = mix(rock, vec3f(0.17, 0.115, 0.07), smoothstep(0.55, 0.7, k1.a * 0.5 + k2.g * 0.5) * 0.5);
   rock *= (1.0 - joint * 0.55) * (0.75 + 0.5 * mix(0.5, k3.a, fine));
+  // the beds it was laid down in: pale hard ones stand out, soft dark ones are cut back under them
+  let lie = tilt.y + (bend.r - 0.5) * 7.0 + (k1.r - 0.5) * 9.0 + (k2.r - 0.5) * 3.0;
+  let bed1 = textureSample(nz, sr, vec2f(lie * 0.061, 0.31)).r;
+  let bed2 = textureSample(nz, sr, vec2f(lie * 0.23, 0.77)).r;
+  let bedUp = textureSample(nz, sr, vec2f(lie * 0.061 + 0.02, 0.31)).r;
+  let beds = smoothstep(0.34, 0.62, bed1 * 0.62 + bed2 * 0.38);
+  // thin beds run together with distance, and no bed runs unbroken round a whole mountain
+  let broken = smoothstep(0.4, 0.62, k1.r * 0.5 + k2.g * 0.5) * (1.0 - 0.75 * smoothstep(350.0, 900.0, dist));
+  rock *= mix(1.0, mix(0.5, 1.5, beds), 0.3 + 0.7 * broken);
+  rock = mix(rock, vec3f(0.24, 0.215, 0.18) * (0.6 + 0.7 * k3.r), smoothstep(0.62, 0.8, beds) * 0.5 * broken * (1.0 - joint));
   // scrub hangs on wherever there is a ledge
   let hold = smoothstep(0.45, 0.6, k1.g * 0.36 + k2.a * 0.34 + n.y * 0.45);
   rock = mix(rock, bush * 1.15, hold * 0.9);
@@ -161,7 +171,7 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   n = normalize(n - (t1 * bump.x + t2 * bump.y) * (1.0 - sandy * 0.75));
   // every slab of rock faces its own way
   let face = vec3f(k4.r - 0.5, k1.a - 0.5, k4.a - 0.5) * 1.9 + vec3f(k2.r - 0.5, k2.g - 0.4, k2.a - 0.5) * 1.3 + vec3f(k3.r - 0.5, k3.a - 0.5, k3.g - 0.4) * 0.8 * fine;
-  n = normalize(n + face * steep * (1.0 - hold * 0.6));
+  n = normalize(n + (face + vec3f(0.0, (bed1 - bedUp) * 5.0 * broken, 0.0)) * steep * (1.0 - hold * 0.6));
 
   let sunlit = (1.0 - joint * steep * 0.5) * sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
   let wrap = clamp((dot(n, SUN) + 0.12 * cover) / (1.0 + 0.12 * cover), 0.0, 1.0);

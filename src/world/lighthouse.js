@@ -12,8 +12,11 @@ export function buildLighthouse(m, rand) {
   const y = 3.6;
 
   // plinth, set deep enough to meet the rock all round
-  m.lathe(x, z, [[7.2, y - 7], [7.0, y + 1.1], [6.2, y + 1.1]], 8, STONE, MAT.stone);
-  m.lathe(x, z, [[6.2, y + 1.1], [0.01, y + 1.15]], 8, STONE, MAT.stone);
+  m.lathe(x, z, [[7.2, y - 7], [7.0, y + 1.1]], 8, STONE, MAT.stone);
+  for (let k = 0; k < 8; k++) {
+    const p = (i) => [x + Math.sin((i / 8) * 6.2832) * 7.02, y + 1.1, z + Math.cos((i / 8) * 6.2832) * 7.02];
+    m.face([[x, y + 1.1, z], p(k), p(k + 1)], STONE, MAT.stone);
+  }
 
   // tower in five bands
   const h = 21;

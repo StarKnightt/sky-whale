@@ -22,13 +22,13 @@ fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: te
   let wind = normalize(vec2f(0.82, -0.57));
   let u = dot(hi.xz, wind);
   var v = dot(hi.xz, vec2f(-wind.y, wind.x));
-  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 2.6 + (textureSampleLevel(det, s, vec3f(u * 0.06, 0.45, v * 0.09), 0.0).a - 0.5) * 2.2;
+  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 1.0 + (textureSampleLevel(det, s, vec3f(u * 0.06, 0.45, v * 0.09), 0.0).a - 0.5) * 0.6;
   let veil = smoothstep(0.5, 0.72, textureSampleLevel(shape, s, vec3f(u * 0.017 + 0.3, 0.83, v * 0.034), 0.0).a);
   let f1 = textureSampleLevel(det, s, vec3f(u * 0.055, 0.31, v * 0.17), 0.0).a;
   let f2 = textureSampleLevel(det, s, vec3f(u * 0.19 + 0.5, 0.67, v * 0.52), 0.0).a;
   // torn into patches, so no strand runs far
   let torn = smoothstep(0.36, 0.66, textureSampleLevel(det, s, vec3f(u * 0.075 + 0.2, 0.12, v * 0.11), 0.0).b);
-  let ci = veil * smoothstep(0.3, 0.82, f1 * 0.62 + f2 * 0.38) * torn * 0.11 * smoothstep(0.05, 0.22, el);
+  let ci = veil * smoothstep(0.3, 0.82, f1 * 0.62 + f2 * 0.38) * torn * 0.085 * smoothstep(0.05, 0.22, el);
   var ciC = mix(vec3f(0.62, 0.56, 0.6), vec3f(1.5, 1.0, 0.66), pow(mu * 0.5 + 0.5, 2.0));
   ciC += SUNCOL * pow(max(mu, 0.0), 12.0) * 0.18;
   var back = vec4f(ciC * ci, ci);
@@ -60,11 +60,13 @@ fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: te
         od += cumulus(lp, shape, det, s, 0.0) * st;
         st *= 1.5;
       }
-      od *= 24.0;
+      od *= 17.0;
       let hf = clamp((alt(q) - 0.95) / 1.6, 0.0, 1.0);
       let sun1 = exp(-od) * phase0 * 5.0 + exp(-od * 0.3) * phase1 * 2.1 + exp(-od * 0.08) * 0.075;
       // open sky above, warm haze-lit air below
-      let amb = mix(vec3f(0.3, 0.255, 0.27), vec3f(0.4, 0.42, 0.52), hf) * (0.5 + 0.5 * hf);
+      // lumps shade the clefts below them
+      let shut = clamp(cumulus(q + vec3f(0.0, 0.07, 0.0) - d * 0.03, shape, det, s, 1.0) * 0.5 + cumulus(q + vec3f(0.0, 0.2, 0.0) - d * 0.07, shape, det, s, 0.0) * 0.6, 0.0, 1.0);
+      let amb = mix(vec3f(0.33, 0.275, 0.285), vec3f(0.4, 0.42, 0.52), hf) * (0.5 + 0.5 * hf) * mix(1.5, 0.62, shut);
       let lum = SUNCOL * sun1 + amb * 0.95;
       let stepT = exp(-dens * stepIn * 24.0);
       let w = T * (1.0 - stepT);
@@ -94,8 +96,7 @@ fn shell(dy: f32, h: f32) -> f32 { let b = RE * dy; return -b + sqrt(b * b + 2.0
 fn alt(q: vec3f) -> f32 { return length(q + vec3f(0.0, RE, 0.0)) - RE; }
 fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, fine: f32) -> f32 {
   let h = alt(q);
-  let hf = (h - 0.95) / 2.5;
-  if (hf < 0.0 || hf > 1.0) { return 0.0; }
+  if (h < 0.95 || h > 3.45) { return 0.0; }
   let w1 = textureSampleLevel(shape, s, vec3f(q.x * 0.037 + 0.11, 0.37, q.z * 0.037 + 0.62), 0.0);
   let w2 = textureSampleLevel(shape, s, vec3f(q.x * 0.121 + 0.4, 0.71, q.z * 0.121 + 0.1), 0.0);
   // leave the sky round the sun mostly open, pile the towers up inland
@@ -104,9 +105,13 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   let near = smoothstep(3.0, 6.5, length(q.xz));
   var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
   if (cov <= 0.0) { return 0.0; }
+  // bases lie level from afar but hang at uneven heights, frayed along the edge
+  let sag = textureSampleLevel(shape, s, vec3f(q.x * 0.29, 0.53, q.z * 0.29), 0.0);
+  let hf = (h - 1.0 - (w2.g - 0.5) * 0.34 - (sag.g - 0.5) * 0.3 - (1.0 - cov) * 0.16) / 2.4;
+  if (hf < 0.0 || hf > 1.0) { return 0.0; }
   // where the coverage is deep the towers climb
   let top = 0.24 + 0.76 * smoothstep(0.0, 0.6, cov) * smoothstep(0.3, 0.7, w2.g);
-  let prof = smoothstep(0.0, 0.035, hf) * sqrt(1.0 - smoothstep(top * 0.5, top, hf));
+  let prof = smoothstep(0.0, 0.06, hf) * sqrt(1.0 - smoothstep(top * 0.5, top, hf));
   let base = textureSampleLevel(shape, s, q * vec3f(0.36, 0.42, 0.36), 0.0);
   var x = base.r * prof - (1.0 - cov) * 0.62 - 0.22;
   if (x <= 0.0) { return 0.0; }

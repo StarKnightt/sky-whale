@@ -113,12 +113,12 @@ export class Wisps {
         if (seen < 0.05) along.set(view.z, 0, -view.x);
         along.normalize();
         across.copy(view).cross(along);
-        const half = (0.3 + 0.6 * Math.pow(age, 0.85)) * (0.55 + 0.55 * src.w) * (0.7 + 0.6 * r), long = half * (1 + 0.7 * seen * (1 - 0.6 * f));
+        const half = (0.24 + 0.46 * Math.pow(age, 0.85)) * (0.55 + 0.55 * src.w) * (0.7 + 0.6 * r), long = half * (1 + 0.7 * seen * (1 - 0.6 * f));
         // heavy with cloud at the start of every lap, thin for the rest of it
         const tl = ((when % LAP) + LAP) % LAP;
         const wet = 0.2 + 1.7 * (1 - smoothstep(1, 8, tl)) + 1.25 * smoothstep(LAP - 5, LAP, tl) + 0.5 * smoothstep(40, 50, tl);
-        const puff = (0.5 + r2) * (1.9 * smoothstep(0.42, 0.8, noise2(when * 2.6 + s * 5.1, 11.3)) + 0.35 * (1 - smoothstep(0, 0.8, age)));
-        const strength = 0.42 * src.w * wet * puff * smoothstep(0, 0.35, age) * Math.pow(1 - f, 1.4);
+        const puff = (0.5 + r2) * (1.7 * smoothstep(0.3, 0.85, noise2(when * 2.6 + s * 5.1, 11.3)) + 0.35 * (1 - smoothstep(0, 0.8, age)));
+        const strength = 0.32 * src.w * wet * puff * smoothstep(0, 0.35, age) * Math.pow(1 - f, 1.4);
         const o = (s * N + i) * 4, seed = Math.floor(r * 200) + Math.min(f, 0.999);
         for (let e = 0; e < 4; e++) {
           const u = e === 0 || e === 3 ? -1 : 1, v = e < 2 ? -1 : 1, at = o + e;

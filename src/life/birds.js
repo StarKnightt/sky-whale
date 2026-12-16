@@ -150,7 +150,7 @@ export function buildBirds(working) {
 
   // a few that fly along with the whale, small against its side
   for (let i = 0; i < 12; i++) {
-    const back = 4 + r() * 44, side = (i % 2 ? 1 : -1) * (15 + r() * 14), up = (r() - 0.35) * 17, w = r() * 9;
+    const back = 4 + r() * 44, side = (i % 2 ? 1 : -1) * (21 + r() * 14), up = (r() - 0.35) * 17, w = r() * 9;
     const along = ([k, lift]) => (t, out) => {
       const d = travel(t) - back + Math.sin(t * 0.23 + w) * 7, f = tangentAt(d);
       const s = side * k + Math.sin(t * 0.31 + w * 2) * 4;
@@ -177,7 +177,7 @@ export function buildBirds(working) {
       return out.set(lerp(sx, TOWER.x + Math.cos(a) * R + ox, k), lerp(sy, level - 2 + (rise + lift + Math.sin(u * 0.9 + w) * 3) * open, k), lerp(sz, TOWER.z + Math.sin(a) * R + oz, k));
     };
     add([0, -5, 7].map(burst), {
-      size: 0.62, beats: 17 + r() * 4, glide: 0.35, dark: r() < 0.25 ? 0.1 : 0.75 + r() * 0.25, name: 'pigeon',
+      size: 0.62, beats: 17 + r() * 4, glide: 0.35, dark: r() < 0.14 ? 0.15 : 0.8 + r() * 0.2, name: 'pigeon',
       wings: (t) => { const [u, home] = clock(t); return u > 0 && home > 0 ? 1 : 0; },
     });
   }

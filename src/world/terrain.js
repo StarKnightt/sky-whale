@@ -96,12 +96,18 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   rock = mix(rock, bush * 1.2, smoothstep(0.52, 0.66, r1.g * 0.5 + bed * 0.3 + b.r * 0.25) * 0.8);
   // from afar a wooded slope is a field of round crowns, each with a light and a dark side
   let woods = smoothstep(150.0, 420.0, dist) * wild;
-  let cr = textureSample(nz, sr, wp.xz * 0.031 + bend * 0.05);
-  let crx = textureSample(nz, sr, wp.xz * 0.031 + bend * 0.05 + vec2f(0.006, 0.0)).a;
-  let crz = textureSample(nz, sr, wp.xz * 0.031 + bend * 0.05 + vec2f(0.0, 0.006)).a;
+  let tall = smoothstep(0.82, 0.62, n.y);
+  let cuv = wp.xz * 0.031 + bend * 0.05;
+  let cuv2 = sideUV * vec2f(0.031, 0.026) + bend * 0.05;
+  let cr = mix(textureSample(nz, sr, cuv), textureSample(nz, sr, cuv2), tall);
+  let crx = mix(textureSample(nz, sr, cuv + vec2f(0.006, 0.0)).a, textureSample(nz, sr, cuv2 + vec2f(0.006, 0.0)).a, tall);
+  let crz = mix(textureSample(nz, sr, cuv + vec2f(0.0, 0.006)).a, textureSample(nz, sr, cuv2 - vec2f(0.0, 0.006)).a, tall);
   ground = mix(ground, mix(vec3f(0.03, 0.042, 0.016), vec3f(0.078, 0.085, 0.034), cr.a) * (0.6 + 0.7 * smoothstep(0.25, 0.65, cr.a)), woods * smoothstep(0.35, 0.6, far1.r * 0.5 + a.r * 0.35 + cr.r * 0.25 + 0.08));
-  let high = smoothstep(330.0, 800.0, d);
-  let steep = smoothstep(mix(0.78, 0.6, high), mix(0.56, 0.36, high), n.y + (b.r - 0.5) * 0.2 + (cr.r - 0.5) * 0.3 * high) * smoothstep(0.1, 0.5, wild);
+  let high = max(smoothstep(330.0, 800.0, d), smoothstep(90.0, 170.0, wp.y));
+  let steep = smoothstep(mix(0.78, 0.36, high), mix(0.56, 0.14, high), n.y + (b.r - 0.5) * 0.2 + (cr.r - 0.5) * 0.3 * high) * smoothstep(0.1, 0.5, wild);
+  // the big faces far off are ribbed from top to bottom by old gullies
+  let rib = textureSample(nz, sr, sideUV * vec2f(0.016, 0.0035) + bend * 0.2);
+  rock = mix(rock, mix(vec3f(0.095, 0.088, 0.082), vec3f(0.2, 0.175, 0.15), smoothstep(0.25, 0.7, rib.r * 0.6 + r1.r * 0.4)), high);
   var col = mix(ground, rock, steep);
   // sand, darker where the last wave has been
   let sandy = smoothstep(106.0, 118.0, wp.x) * (1.0 - smoothstep(318.0, 360.0, wp.x)) * (1.0 - smoothstep(30.5, 33.0, d));

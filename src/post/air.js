@@ -47,7 +47,11 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       if (t > t1 || T < 0.012) { break; }
       let q = cam + rd * t;
       let v = textureSampleLevel(vol, sv, (q - CBOX0) / size, 0.0);
-      var inner = v.r;
+      // the whale shoulders the vapour aside as it swims
+      let wa = q - wakeA.xyz;
+      let wb = wakeB.xyz - wakeA.xyz;
+      let round = length(wa - wb * clamp(dot(wa, wb) / dot(wb, wb), 0.0, 1.0)) - wakeA.w;
+      var inner = min(v.r, round * 0.9);
       if (inner < -9.0) {
         // clear air: jump by how far away the cloud is
         t += max((-inner - 8.0) * 0.62, 3.0) * (0.85 + 0.3 * j);
@@ -60,12 +64,12 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       let d2 = textureSampleLevel(det, sr, (q + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0);
       // wisps pulled out low down, cauliflower up high
       let low = 1.0 - smoothstep(64.0, 96.0, q.y);
-      inner -= (1.0 - d1.r) * mix(11.0, 15.0, low) + (1.0 - d2.r) * mix(5.0, 3.0, low) - 7.0;
-      if (t < 170.0) {
+      inner -= (1.0 - d1.r) * mix(13.0, 15.0, low) + (1.0 - d2.r) * mix(7.5, 3.5, low) - 8.5;
+      if (t < 330.0) {
         let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
-        inner -= (1.0 - d3.r) * 1.7 * (1.0 - smoothstep(90.0, 170.0, t)) - 0.5;
+        inner -= ((1.0 - d3.r) * 2.6 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
       }
-      let dens = smoothstep(0.0, mix(9.0, 15.0, low), inner) * 0.95 + smoothstep(-4.0, 6.0, inner) * 0.05;
+      let dens = smoothstep(0.0, mix(5.5, 13.0, low), inner) * 0.95 + smoothstep(-3.0, 6.0, inner) * 0.02;
       if (dens > 0.003) {
         let od = v.g + max(inner, 0.0) * 0.012;
         var sun1 = exp(-od) * phase0 * 4.4 + exp(-od * 0.32) * phase1 * 1.15 + exp(-od * 0.09) * 0.03;
@@ -78,7 +82,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         let open = exp(-v.b * 1.1);
         let amb = SKYAMB * vec3f(1.12, 0.92, 0.86) * (0.3 + 0.7 * open) * 0.34 + GNDAMB * vec3f(1.1, 0.95, 0.95) * 0.26 * exp(-max(q.y - 60.0, 0.0) / 70.0) + vec3f(0.03, 0.02, 0.022);
         // dark creases where the surface folds in
-        let crease = mix(0.72, 1.0, smoothstep(0.0, 8.0, inner + 4.0));
+        let crease = mix(0.6, 1.0, smoothstep(-1.0, 7.0, inner));
         let lum = SUNCOL * sun1 * crease + amb;
         let stepT = exp(-dens * fine * 0.115);
         let w = T * (1.0 - stepT);
@@ -204,7 +208,7 @@ export class Air {
     this.marchPass = makePass(airMarch({
       p: screenCoordinate.xy, res: this.u.low, jit2: this.u.jitter, frame: this.u.frame, src, s: sampler(src), blue: texture(blue), ...view, time: post.time,
       vol, det, sv: sampler(vol), sr: sampler(det), smap, sh: samplerComparison(smap), smat: U.shadowMat, wmap: texture(whaleShadow.map), wmat: U.whaleMat,
-      steps: this.u.steps, airSteps: this.u.airSteps, wakeA: uniform(new THREE.Vector4()), wakeB: uniform(new THREE.Vector4()),
+      steps: this.u.steps, airSteps: this.u.airSteps, wakeA: U.wakeA, wakeB: U.wakeB,
     }));
     this.old = texture(this.hist[0].texture);
     this.resolvePass = makePass(resolve({

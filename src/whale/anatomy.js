@@ -236,8 +236,9 @@ const flukeTrail = (u, ragged) => {
 };
 function flukePoint(u, c, up, out) {
   const r = (noise3(u * 22, 3.3, 1) - 0.5) * 1.2 + (noise3(u * 64, 8.3, 1) - 0.5) * 0.9 + (noise3(u * 150, 1.3, 1) - 0.5) * 0.5;
-  const tip = Math.sqrt(Math.max(0, 1 - Math.pow(clamp((u - 0.9) / 0.1), 2.2)));
-  let lead = flukeLead(u), trail = flukeTrail(u, r);
+  const tip = Math.sqrt(Math.max(0, 1 - Math.pow(clamp((u - 0.95) / 0.05), 2.2)));
+  // the two edges meet in a point and never cross
+  let lead = flukeLead(u), trail = Math.min(flukeTrail(u, r), flukeLead(u) - H * 0.62 * (1 - u) - 0.0006);
   const mid = lerp(lead, trail, 0.75);
   lead = mid + (lead - mid) * tip;
   trail = mid + (trail - mid) * tip;

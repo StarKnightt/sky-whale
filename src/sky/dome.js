@@ -8,7 +8,9 @@ import { makePass, makeTarget } from '../core/gpu.js';
 import { skyLib } from './lib.js';
 
 const bakeFn = wgslFn(/* wgsl */`
-fn domeBake(p: vec2f, size: vec2f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, steps: f32) -> vec4f {
+fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, steps: f32) -> vec4f {
+  // take: shift inside the texel, where along a step to start, and this take's share of the whole
+  let p = p0 + take.xy;
   let uv = p / size;
   let az = (uv.x - 0.5) * 6.28318530718;
   let el = uv.y * uv.y * 1.57079632679;
@@ -20,11 +22,11 @@ fn domeBake(p: vec2f, size: vec2f, shape: texture_3d<f32>, det: texture_3d<f32>,
   let wind = normalize(vec2f(0.82, -0.57));
   let u = dot(hi.xz, wind);
   var v = dot(hi.xz, vec2f(-wind.y, wind.x));
-  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 7.0;
+  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 2.6;
   let veil = smoothstep(0.5, 0.72, textureSampleLevel(shape, s, vec3f(u * 0.017 + 0.3, 0.83, v * 0.034), 0.0).a);
   let f1 = textureSampleLevel(det, s, vec3f(u * 0.035, 0.31, v * 0.31), 0.0).a;
   let f2 = textureSampleLevel(det, s, vec3f(u * 0.11 + 0.5, 0.67, v * 0.83), 0.0).a;
-  let ci = veil * smoothstep(0.34, 0.78, f1 * 0.62 + f2 * 0.38) * 0.42 * smoothstep(0.05, 0.22, el);
+  let ci = veil * smoothstep(0.34, 0.78, f1 * 0.62 + f2 * 0.38) * 0.36 * smoothstep(0.05, 0.22, el);
   var ciC = mix(vec3f(0.62, 0.56, 0.6), vec3f(1.5, 1.0, 0.66), pow(mu * 0.5 + 0.5, 2.0));
   ciC += SUNCOL * pow(max(mu, 0.0), 12.0) * 0.18;
   var back = vec4f(ciC * ci, ci);
@@ -34,7 +36,8 @@ fn domeBake(p: vec2f, size: vec2f, shape: texture_3d<f32>, det: texture_3d<f32>,
   let t1 = min(shell(d.y, 3.5), 60.0);
   let n = i32(steps);
   let seg = min((t1 - t0) / f32(n), 0.2);
-  let j = fract(52.9829189 * fract(dot(floor(p), vec2f(0.06711056, 0.00583715))));
+  let stepIn = seg * 0.3;
+  let j = fract(take.z + fract(52.9829189 * fract(dot(floor(p0), vec2f(0.06711056, 0.00583715)))));
   let phase0 = mix(hg(mu, 0.72), hg(mu, -0.2), 0.45);
   let phase1 = mix(hg(mu, 0.36), hg(mu, -0.1), 0.45);
   var T = 1.0;
@@ -42,7 +45,7 @@ fn domeBake(p: vec2f, size: vec2f, shape: texture_3d<f32>, det: texture_3d<f32>,
   var t = t0 + seg * j;
   var seen = 0.0;
   var seenW = 0.0;
-  for (var i = 0; i < n * 3; i++) {
+  for (var i = 0; i < n * 4; i++) {
     if (t > t1 || T < 0.015) { break; }
     let q = d * t;
     let dens = cumulus(q, shape, det, s, 1.0);
@@ -61,24 +64,24 @@ fn domeBake(p: vec2f, size: vec2f, shape: texture_3d<f32>, det: texture_3d<f32>,
       // open sky above, warm haze-lit air below
       let amb = mix(vec3f(0.3, 0.255, 0.27), vec3f(0.4, 0.42, 0.52), hf) * (0.5 + 0.5 * hf);
       let lum = SUNCOL * sun1 + amb * 0.95;
-      let stepT = exp(-dens * seg * 24.0);
+      let stepT = exp(-dens * stepIn * 24.0);
       let w = T * (1.0 - stepT);
       col += lum * w;
       seen += t * w;
       seenW += w;
       T *= stepT;
-      t += seg;
+      t += stepIn;
     } else {
-      t += seg * 1.6;
+      t += seg * 0.9;
     }
   }
   var a = 1.0 - T;
   // air in front of them
-  let far = 1.0 - exp(-max(seen / max(seenW, 1e-4) - 1.0, 0.0) * 0.06);
+  let far = 1.0 - exp(-max(seen / max(seenW, 1e-4) - 3.0, 0.0) * 0.085);
   let hz = atmos(normalize(vec3f(d.x, max(d.y, 0.02), d.z)));
   col = mix(col, hz * a, far);
   var out = vec4f(col + back.rgb * T, a + back.a * T);
-  return out * smoothstep(0.002, 0.03, el);
+  return out * smoothstep(0.002, 0.03, el) * take.w;
 }
 fn hg(mu: f32, g: f32) -> f32 {
   let g2 = g * g;
@@ -97,7 +100,7 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   let dir = normalize(q.xz + vec2f(1e-4, 0.0));
   let sunSide = smoothstep(0.86, 0.99, dot(dir, normalize(SUN.xz)));
   let near = smoothstep(3.0, 6.5, length(q.xz));
-  var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(16.0, 27.0, length(q.xz)));
+  var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
   if (cov <= 0.0) { return 0.0; }
   // where the coverage is deep the towers climb
   let top = 0.2 + 0.8 * cov * smoothstep(0.3, 0.75, w2.g);
@@ -121,13 +124,31 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
 const skyFrag = wgslFn(/* wgsl */`
 fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler) -> vec4f {
   let d = normalize(wp - cam);
-  let sky = skyWithClouds(d, dome, s, 0.0);
+  let c = domeSoft(domeUV(d), dome, s);
+  let sky = vec4f(atmos(d) * (1.0 - c.a) + c.rgb, c.a);
   var col = sky.rgb;
   let mu = dot(d, SUN);
   // the disc, and the hot air right round it
   col += SUNCOL * (smoothstep(0.99986, 0.99994, mu) * 34.0 + pow(max(mu, 0.0), 2600.0) * 3.0) * (1.0 - sky.a);
   if (d.y < 0.0) { col = mix(col, atmos(vec3f(d.x, 0.0, d.z)) * 0.8, clamp(-d.y * 12.0, 0.0, 1.0)); }
   return vec4f(col, 12.2);
+}
+// cubic filter in four taps: the dome's texels never show, however long the lens
+fn domeSoft(uv: vec2f, dome: texture_2d<f32>, s: sampler) -> vec4f {
+  let size = vec2f(textureDimensions(dome));
+  let p = uv * size - 0.5;
+  let f = fract(p);
+  let i = floor(p);
+  let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  let w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  let w3 = f * f * f / 6.0;
+  let w2 = 1.0 - w0 - w1 - w3;
+  let g0 = w0 + w1;
+  let g1 = w2 + w3;
+  let a = (i - 0.5 + w1 / g0) / size;
+  let b = (i + 1.5 + w3 / g1) / size;
+  return (textureSampleLevel(dome, s, a, 0.0) * g0.x + textureSampleLevel(dome, s, vec2f(b.x, a.y), 0.0) * g1.x) * g0.y
+    + (textureSampleLevel(dome, s, vec2f(a.x, b.y), 0.0) * g0.x + textureSampleLevel(dome, s, b, 0.0) * g1.x) * g1.y;
 }
 `, [skyLib]);
 
@@ -155,18 +176,25 @@ export class Sky {
     const r = this.renderer;
     const [w, h] = config.cloudSize;
     const shape = texture3D(this.noise.shape), det = texture3D(this.noise.detail);
-    const quad = makePass(bakeFn({ p: screenCoordinate.xy, size: uniform(new THREE.Vector2(w, h)), shape, det, s: sampler(shape), steps: config.cloudSteps }));
+    const take = uniform(new THREE.Vector4()), takes = config.cloudTakes;
+    const pass = () => makePass(bakeFn({ p0: screenCoordinate.xy, size: uniform(new THREE.Vector2(w, h)), take, shape, det, s: sampler(shape), steps: config.cloudSteps }));
+    const first = pass(), more = pass();
+    more.material.transparent = true;
+    more.material.blending = THREE.CustomBlending;
+    more.material.blendSrc = more.material.blendDst = more.material.blendSrcAlpha = more.material.blendDstAlpha = THREE.OneFactor;
     const strips = Math.ceil((w * h * config.cloudSteps) / 2.4e7);
     const auto = r.autoClear;
     r.autoClear = false;
     this.rt.scissorTest = true;
-    for (let i = 0; i < strips; i++) {
+    for (let n = 0; n < strips * takes; n++) {
+      const i = Math.floor(n / takes), k = n % takes, quad = k ? more : first;
+      take.value.set(((k * 0.755 + 0.37) % 1) - 0.5, ((k * 0.57 + 0.5) % 1) - 0.5, k / takes, 1 / takes);
       const y = Math.floor((h * i) / strips);
       this.rt.scissor.set(0, y, w, Math.floor((h * (i + 1)) / strips) - y);
       r.setRenderTarget(this.rt);
       quad.render(r);
       await r.backend.device.queue.onSubmittedWorkDone();
-      onProgress((i + 1) / strips);
+      onProgress((n + 1) / (strips * takes));
     }
     this.rt.scissorTest = false;
     r.autoClear = auto;

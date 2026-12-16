@@ -11,5 +11,8 @@ export const U = {
   whaleMat: uniform(new THREE.Matrix4()),
   /** world -> the shadow it throws on the world below */
   groundMat: uniform(new THREE.Matrix4()),
+  // the room the whale makes for itself inside a cloud: from its brow (w = how wide) to its middle
+  wakeA: uniform(new THREE.Vector4(0, -999, 0, 6)),
+  wakeB: uniform(new THREE.Vector4(1, -999, 0, 0)),
   waveAmp: uniform(new THREE.Vector3(1, 1, 1)),
 };

@@ -38,7 +38,11 @@ const r = await page.evaluate(async (wantMap) => {
     let whale = 1e9;
     for (let i = 0; i < pose.nodes.length; i++) whale = Math.min(whale, pose.nodes[i].pos.distanceTo(c.pos));
     for (let k = 0; k < 2; k++) for (let a = 0; a <= 1; a += 0.2) whale = Math.min(whale, s.finPointWorld(pose, k, a).distanceTo(c.pos));
-    const e = { t: +t.toFixed(1), x: c.pos.x, y: c.pos.y, z: c.pos.z, ground: at(c.pos.x, c.pos.z), side, whale,
+    // and the whale itself over the roofs
+    let under = 99;
+    for (const n of pose.nodes) for (let k = -3; k <= 3; k += 3) under = Math.min(under, n.pos.y - at(n.pos.x, n.pos.z + k));
+    for (let k = 0; k < 2; k++) for (let a = 0.2; a <= 1; a += 0.2) { const p = s.finPointWorld(pose, k, a); under = Math.min(under, p.y - at(p.x, p.z) + 3); }
+    const e = { t: +t.toFixed(1), under, x: c.pos.x, y: c.pos.y, z: c.pos.z, ground: at(c.pos.x, c.pos.z), side, whale,
       speed: last ? c.pos.distanceTo(last.pos) / 0.1 : 0, turn: last ? (Math.acos(Math.min(1, dir.dot(last.dir))) * 180) / Math.PI / 0.1 : 0 };
     e.flyer = s.world.nearestFlyer ? s.world.nearestFlyer(t, c.pos) : null;
     out.push(e);
@@ -56,6 +60,8 @@ const low = worst('clear', (a, b) => a < b), side = worst('side', (a, b) => a < 
 say('lowest over anything', low, low.clear.toFixed(1) + ' m');
 say('nearest wall at camera height', side, side.side + ' m');
 say('nearest to the whale', wh, wh.whale.toFixed(1) + ' m');
+const un = worst('under', (a, b) => a < b);
+console.log(`whale lowest over the roofs: ${un.under.toFixed(1)} m at t=${un.t}`);
 const sp = worst('speed', (a, b) => a > b), tu = worst('turn', (a, b) => a > b);
 say('fastest', sp, sp.speed.toFixed(1) + ' m/s');
 say('fastest turn', tu, tu.turn.toFixed(1) + ' deg/s');

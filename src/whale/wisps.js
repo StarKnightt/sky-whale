@@ -9,11 +9,10 @@ import { poseAt, finPointWorld, bodyPoint, LAP } from './swim.js';
 
 // where each trail starts: flipper (side, share along it) or a point on the body (share, up, right)
 const SOURCES = [
-  { fin: 0, a: 0.98, w: 1 }, { fin: 1, a: 0.98, w: 1 }, { fin: 0, a: 0.72, w: 0.7 }, { fin: 1, a: 0.72, w: 0.7 },
-  { fin: 0, a: 0.42, w: 0.5 }, { fin: 1, a: 0.42, w: 0.5 },
-  { body: [0.985, 0.1, 5.9], w: 1 }, { body: [0.985, 0.1, -5.9], w: 1 }, { body: [0.97, 0.1, 3], w: 0.6 }, { body: [0.97, 0.1, -3], w: 0.6 }, { body: [0.63, 3.4, 0], w: 0.55 },
+  { fin: 0, a: 0.98, w: 1 }, { fin: 1, a: 0.98, w: 1 }, { fin: 0, a: 0.7, w: 0.6 }, { fin: 1, a: 0.78, w: 0.6 },
+  { body: [0.985, 0.1, 5.9], w: 1 }, { body: [0.985, 0.1, -5.9], w: 1 }, { body: [0.975, 0.1, 3.6], w: 0.6 }, { body: [0.975, 0.1, -2.9], w: 0.6 },
 ];
-const N = 44, AGE = 5.4, GRID = 0.06;
+const N = 44, AGE = 4.2, GRID = 0.06;
 
 const shade = wgslFn(/* wgsl */`
 fn wispShade(wp: vec3f, info: vec4f, cam: vec3f, nz: texture_2d<f32>, sr: sampler, ${LIGHT_PARAMS}) -> vec4f {
@@ -22,11 +21,12 @@ fn wispShade(wp: vec3f, info: vec4f, cam: vec3f, nz: texture_2d<f32>, sr: sample
   let V = (cam - wp) / dist;
   let a = textureSample(nz, sr, vec2f(info.y * 0.021, info.x * 0.16 + info.y * 0.004));
   let b = textureSample(nz, sr, vec2f(info.y * 0.083 + a.r * 0.2, info.x * 0.31 + a.g * 0.25));
-  let edge = 1.0 - smoothstep(0.1, 1.0, abs(info.x + (a.r - 0.5) * 0.9));
-  let body = smoothstep(0.3 + info.z * 0.28, 0.95, edge * (0.45 + 0.55 * a.a + 0.45 * b.a));
-  let fade = smoothstep(0.0, 0.03, info.z) * pow(1.0 - info.z, 1.5);
+  // fibres that wander across the ribbon and come apart as they age
+  let edge = 1.0 - smoothstep(0.0, 1.0, abs(info.x + (a.r - 0.5) * 1.5 * smoothstep(0.0, 0.3, info.z)));
+  let body = edge * edge * smoothstep(0.26 + info.z * 0.3, 0.86, 0.5 * a.a + 0.34 * b.a + 0.3 * edge);
+  let fade = smoothstep(0.0, 0.03, info.z) * pow(clamp(1.0 - info.z, 0.0, 1.0), 1.5);
   // never a veil across the lens
-  let alpha = clamp(body * fade * info.w, 0.0, 0.8) * smoothstep(7.0, 20.0, dist);
+  let alpha = (1.0 - exp(-body * fade * info.w * 1.1)) * 0.5 * smoothstep(7.0, 20.0, dist);
   if (alpha < 0.002) { discard; }
   let mu = max(dot(-V, SUN), 0.0);
   let lit = cloudSun(wp, vol, sv);
@@ -87,7 +87,7 @@ export class Wisps {
         const f = i / (N - 1), age = f * f * AGE, when = t - age, k = when / GRID, k0 = Math.floor(k);
         p.copy(this.at(k0)[s]).lerp(this.at(k0 + 1)[s], k - k0);
         // it hangs in the air, sinks a little, curls and is carried off by the breeze
-        const c = when * 0.9 + s * 13.7, curl = 0.5 * age * smoothstep(0, 2.5, age);
+        const c = when * 0.9 + s * 13.7, curl = 1.5 * age * smoothstep(0, 2.2, age);
         p.x += age * 0.5 + (noise2(c, 1.5) - 0.5) * curl;
         p.y += -age * 0.12 + (noise2(c, 7.5) - 0.5) * curl;
         p.z += -age * 0.25 + (noise2(c, 4.5) - 0.5) * curl;
@@ -99,7 +99,7 @@ export class Wisps {
         w.copy(c).sub(eye).cross(q);
         const face = w.length() / (q.length() * c.distanceTo(eye) + 1e-6);
         w.normalize();
-        const half = (0.22 + 0.42 * age) * (0.7 + 0.5 * src.w);
+        const half = (0.3 + 0.75 * age) * (0.5 + 0.7 * src.w) * (0.6 + 0.9 * noise2(when * 0.8 + s * 3.3, 4.7));
         // heavy with cloud at the start of every lap, thin for the rest of it
         const tl = ((when % LAP) + LAP) % LAP;
         const wet = 0.42 + 1.25 * (1 - smoothstep(1.5, 11, tl)) + 1.25 * smoothstep(LAP - 5, LAP, tl) + 0.5 * smoothstep(40, 50, tl);

@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { config } from '../config.js';
 import { whaleGeometry } from './anatomy.js';
 import { poseAt, finQuat, NODES, spine } from './swim.js';
+import { U } from '../core/uniforms.js';
 import { makeNodes, paintSkin, whaleMaterial } from './skin.js';
 
 export class Whale {
@@ -37,5 +38,8 @@ export class Whale {
     d[row + 16] = pose.flex;
     this.nodes.tex.needsUpdate = true;
     this.centre.copy(spine(pose, 0.5).pos);
+    const brow = spine(pose, 0).pos, waist = spine(pose, 0.55).pos;
+    U.wakeA.value.set(brow.x, brow.y - 1, brow.z, 9);
+    U.wakeB.value.set(waist.x, waist.y, waist.z, 0);
   }
 }

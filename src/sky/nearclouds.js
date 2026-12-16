@@ -15,7 +15,7 @@ const CLUSTERS = [
   { x: -138, z: -44, rx: 88, rz: 74, base: 62, top: 160, n: 16, seed: 5 },
   { x: -262, z: -120, rx: 120, rz: 84, base: 62, top: 226, n: 13, seed: 11 },
   // the great one over the water that it dives into: broad, with the sun behind its southern shoulder
-  { x: -244, z: 138, rx: 96, rz: 112, base: 62, top: 236, n: 27, seed: 23, flat: 0.42 },
+  { x: -230, z: 138, rx: 96, rz: 112, base: 62, top: 236, n: 27, seed: 23, flat: 0.42 },
   { x: -372, z: 60, rx: 110, rz: 90, base: 62, top: 262, n: 13, seed: 31 },
   // smaller neighbours, with gaps between them for the sun
   { x: -420, z: 400, rx: 78, rz: 56, base: 62, top: 140, n: 8, seed: 47 },
@@ -55,8 +55,13 @@ fn cloudMacro(p: vec3f, sd: f32, base: f32, shape: texture_3d<f32>, s: sampler) 
   // bases are flat, and ragged underneath
   let floorY = base + (n2.a - 0.5) * 16.0;
   inner = min(inner, (p.y - floorY) * 0.9);
-  return inner;
+  // the hole the whale comes out of runs on toward the sun, so light pours out all round its head
+  let a = p - vec3f(-58.0, 78.0, -19.0);
+  let along = max(dot(a, SUN), -6.0);
+  let shaft = length(a - SUN * along) - (17.0 + min(along, 150.0) * 0.05) - (n2.g - 0.5) * 26.0 - (n1.a - 0.5) * 12.0;
+  return min(inner, shaft);
 }
+${CONSTANTS}
 `);
 
 const light = wgslFn(/* wgsl */`

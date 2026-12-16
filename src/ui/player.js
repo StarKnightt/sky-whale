@@ -12,6 +12,7 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm, roofs, air, gu
   const flight = new FreeFlight(canvas, roofs), pilot = new Pilot(canvas, air);
   let swap = null; // { at, go }: a breath of cloud across the picture, and what happens behind it
   let joining = 0; // just off its back on the way to fly beside it: first get clear of it
+  const rest = matchMedia('(pointer: coarse)').matches ? 5 : 3; // seconds until the buttons step back
   let aboard = 0, stirred = 0; // seconds since getting on, and since the mouse last moved
   let mode = 'start';
   let t = 0, playing = false, opened = 0;
@@ -155,10 +156,11 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm, roofs, air, gu
     lift: (v) => { flight.lift = v; },
   });
 
-  addEventListener('pointermove', () => {
+  addEventListener('pointermove', (e) => {
     if (mode === 'film') wake();
-    if (!document.pointerLockElement) stirred = 0;
+    if (!document.pointerLockElement && e.pointerType !== 'touch') stirred = 0; // a thumb that steers is not asking for the buttons
   });
+  addEventListener('pointerdown', () => { stirred = 0; });
   canvas.addEventListener('pointerup', () => mode === 'film' && toggle());
   addEventListener('keydown', (e) => {
     if (e.target.closest?.('button, a') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -214,7 +216,7 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm, roofs, air, gu
       draw({ time: t, pose, prevPose: before || pose, shutter: 0.45, free: true });
       before = pose;
       ears.update(pose, t, dt, pilot.ride, gulls());
-      ui.riding(pilot.chase, pilot.moved && aboard > 7, stirred > 3);
+      ui.riding(pilot.chase, pilot.moved && aboard > 7, stirred > rest);
     } else {
       t += dt;
       pilot.update(dt, t);

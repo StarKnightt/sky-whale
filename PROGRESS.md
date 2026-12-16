@@ -127,3 +127,13 @@ MAJOR
 MINOR, fixed: skin dry as clay coming out of the cloud, hardly any rise and fall with the beat, tail cut off in the view from behind, back pure black on climbs.
 MINOR, left: nobody visible riding, boxy corners on some clouds, near-black harbour water, plain hillside houses, little passing by high over open sea (tried drifting shreds of vapour, looked like dirt, taken out).
 Found by me: the clip ended in the grey side of the cloud, now it climbs along the sunlit edge and into the gold.
+
+### Round 2 (new separate agent, `.shots/ride-critic2/`): "yes", 8/10
+MAJOR
+- Going in and out of cloud: hard rings and wormy grain on the back, then the mist is gone in four frames. FIXED: a step of the cloud march that meets the skin is cut to the air left in front of it, and near the rider the cloud thickens over several metres.
+MINOR, fixed: view whips at the start of a turn (the look now eases in as well as out), surge hard to see (wider kick, the seat pressed back), "click to steer" stays on screen, flippers paper white, straight threads from the fluke tips, phone buttons never fade.
+### Round 3 (new separate agent, `.shots/ride-critic3/`): "yes", 8/10, no major problems. Limit of three rounds reached.
+After it: a slow breath in the glide (two critics called the glide a still picture). Not seen by a critic.
+Left as they are: see "What is still weak" in RENDER-READY-RIDE.md.
+
+Waiting for `GO-RIDE.txt`. Then: `node tools/record.mjs --ride`.

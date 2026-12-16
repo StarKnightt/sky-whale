@@ -58,6 +58,7 @@ export class Ride {
     this.aimYaw = s[F.yaw] + s[F.turn] * 0.8;
     this.aimPitch = s[F.pitch];
     this.keysYaw = this.keysPitch = true;
+    this.gazeYaw = this.gazePitch = 0; // where the rider means to look
     this.reach = 0; // how far the flippers mean to come forward
     this.shy = 0; // which way round it goes when it meets the edge
     this.floorNow = 0;
@@ -172,9 +173,11 @@ export class Ride {
 
     // what the rider's own head does: it looks where they want to go long before the whale gets there
     // and comes back to the middle once the turn is there
-    s[F.lookYaw] += (clamp(wish * 0.36 - s[F.turn] * 1.15, -0.27, 0.27) - s[F.lookYaw]) * ease(0.34);
-    s[F.lookPitch] += (clamp((this.aimPitch - s[F.pitch]) * 0.42, -0.2, 0.24) - s[F.lookPitch]) * ease(0.3);
-    s[F.kick] += (0.45 * s[F.surge] + 0.55 * smoothstep(PACE.swim + 2, PACE.surge - 1, s[F.speed]) - s[F.kick]) * ease(0.35);
+    this.gazeYaw += (0.28 * Math.tanh((wish * 0.36 - s[F.turn] * 1.15) / 0.28) - this.gazeYaw) * ease(0.28);
+    this.gazePitch += (0.22 * Math.tanh((this.aimPitch - s[F.pitch]) * 0.42 / 0.22) - this.gazePitch) * ease(0.24);
+    s[F.lookYaw] += (this.gazeYaw - s[F.lookYaw]) * ease(0.28);
+    s[F.lookPitch] += (this.gazePitch - s[F.lookPitch]) * ease(0.24);
+    s[F.kick] += (0.55 * s[F.surge] + 0.45 * smoothstep(PACE.swim + 2, PACE.surge - 1, s[F.speed]) - s[F.kick]) * ease(0.35);
     s[F.wet] += (smoothstep(-14, 2, air.cloud(s[F.x], s[F.y], s[F.z])) - s[F.wet]) * ease(0.25);
     s[F.low] = smoothstep(26, 4, s[F.y] - under);
     // ten metres of flipper: they come forward slowly, stay there as long as it leans, and take longer still to go back

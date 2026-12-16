@@ -7,7 +7,7 @@ import { clamp, lerp, smoother, noise2 } from '../core/math.js';
 
 /** Where you sit: share of the body behind the snout, and how high your eyes are over the spine there. */
 export const SEAT = { s: 0.315, eye: 4.55 };
-export const LENS = { ride: 80, kick: 8, chase: 56 };
+export const LENS = { ride: 80, kick: 12, chase: 56 };
 
 const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 const frame = () => ({ pos: V(), quat: new THREE.Quaternion() });
@@ -27,8 +27,10 @@ export function povAt(ride, t) {
   fwd.set(1, 0, 0).applyQuaternion(seat.quat);
   up.set(0, 1, 0).applyQuaternion(seat.quat);
   // each beat of the tail comes up through the back: it lifts you, then lets you down again
-  const beat = ride.beat(t), heave = ride.effort(t);
-  const pos = seat.pos.clone().addScaledVector(up, SEAT.eye + 0.24 * heave * Math.sin(beat - 0.9));
+  const beat = ride.beat(t), heave = Math.max(ride.effort(t), 0.65), push = ride.head(t).kick;
+  // and when the tail rests there is still its breath: the back swells and sinks under you every seven seconds
+  const breath = Math.max(0, 1 - ride.effort(t) / 0.6);
+  const pos = seat.pos.clone().addScaledVector(up, SEAT.eye + 0.24 * heave * Math.sin(beat - 0.9) + 0.14 * breath * Math.sin(t * 0.9)).addScaledVector(fwd, -0.9 * push); // pressed back as it surges
   const head = ride.head(t), front = ride.heading(t), d = ride.travel(t) - SEAT.s * LENGTH;
   ride.tangent(d, dir);
   // your hips go with the animal, your head keeps some of the horizon
@@ -36,7 +38,7 @@ export function povAt(ride, t) {
   const lead = front.yaw - yaw;
   yaw += clamp(lead - Math.round(lead / 6.283185) * 6.283185, -0.5, 0.5) * 0.3 + head.yaw;
   const speed = ride.speed(t), tremble = 0.0011 * clamp((speed - 12) / 16);
-  const pitch = lerp(Math.asin(clamp(fwd.y, -1, 1)), Math.asin(clamp(dir.y, -1, 1)), 0.45) + head.pitch - 0.13 + 0.019 * heave * Math.sin(beat - 2) + (noise2(t * 5.3, 2.2) - 0.5) * 2 * tremble;
+  const pitch = lerp(Math.asin(clamp(fwd.y, -1, 1)), Math.asin(clamp(dir.y, -1, 1)), 0.45) + head.pitch - 0.13 + 0.019 * heave * Math.sin(beat - 2) + 0.011 * breath * Math.sin(t * 0.9 - 1.1) + (noise2(t * 5.3, 2.2) - 0.5) * 2 * tremble;
   yaw += (noise2(t * 4.1, 8.8) - 0.5) * 2 * tremble;
   const c = Math.cos(pitch);
   return {

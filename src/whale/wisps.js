@@ -5,7 +5,7 @@ import { wgslFn, texture, sampler, attribute, varying } from 'three/tsl';
 import { U } from '../core/uniforms.js';
 import { noise2, smoothstep } from '../core/math.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
-import { poseAt, finPointWorld, flukePointWorld, swim } from './swim.js';
+import { poseAt, finPointWorld, flukePointWorld, swim, FILM } from './swim.js';
 
 // where each trail starts: flipper (side, share along it) or fluke (side, share along it, share of the body's length).
 // clear: how much of it is left away from the cloud
@@ -114,7 +114,7 @@ export class Wisps {
         const wet = swim.by.wet(when);
         const half = (0.1 + (0.35 + 0.85 * wet) * Math.pow(age, 0.8)) * (0.6 + 0.9 * noise2(when * 2.1 + s * 3.1, 4.4)) * (0.6 + 0.4 * src.w);
         // away from the cloud there is only now and then a short curl, and it never lets go of the tip it comes from
-        const curl = src.clear * smoothstep(0.5, 0.8, noise2(t * 0.42 + s * 5.3, 9.1)) * Math.max(0, 1 - age / 0.7) ** 2;
+        const curl = swim.by !== FILM ? 0 : src.clear * smoothstep(0.5, 0.8, noise2(t * 0.42 + s * 5.3, 9.1)) * Math.max(0, 1 - age / 0.7) ** 2;
         const strength = (1.1 * wet * src.w * Math.pow(1 - f, 2.4) + 0.06 * curl) * smoothstep(0, 0.06, age);
         const o = (s * N + i) * 2;
         for (let e = 0; e < 2; e++) {

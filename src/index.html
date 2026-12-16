@@ -65,7 +65,8 @@
   /* the bottom of the picture is the whale's head: what there is to read goes to the top */
   #ride { justify-content: flex-start; padding-top: max(18px, calc(env(safe-area-inset-top) + 8px)); }
   #ride .row { margin-top: auto; transition: opacity .6s; }
-  #ride.idle .row { opacity: 0; }
+  #ride.idle .row { opacity: 0; pointer-events: none; }
+  .tip { transition: opacity .6s; } .tip.gone { opacity: 0; }
   #surge { display: none; position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 140px); width: 92px; height: 92px; padding: 0 12px; white-space: normal; line-height: 1.25; touch-action: none; }
   #surge.on { background: rgba(255, 243, 221, .9); color: #10242c; }
   @media (orientation: landscape) { #surge { bottom: calc(env(safe-area-inset-bottom) + 86px); } }

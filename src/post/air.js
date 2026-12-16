@@ -51,7 +51,10 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       // and once most of the light is gone, what is left behind can be taken in longer strides
       let fine = clamp(t * 0.0125, 1.2, 6.0) * mix(1.9, 1.0, smoothstep(0.08, 0.6, T));
       // with cloud right on the lens every metre counts: the random start moves the sample inside its step, never the step itself
-      let q = cam + rd * (t + j * fine * inside.x);
+      // and a step that meets the skin is only as long as the air in front of it, or whole steps would show as rings on its back
+      let soft = inside.x * (1.0 - smoothstep(15.0, 70.0, t));
+      let len = mix(fine, min(fine, max(t1 - t, 0.0)), inside.x);
+      let q = cam + rd * (t + mix(j, 0.5, soft) * len * inside.x);
       let v = textureSampleLevel(vol, sv, (q - CBOX0) / size, 0.0);
       // the whale shoulders the vapour aside as it swims
       let wa = q - wakeA.xyz;
@@ -76,13 +79,15 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         inner -= ((1.0 - d3.r) * 2.4 - 0.9) * (1.0 - smoothstep(240.0, 400.0, t)) * (1.0 - smoothstep(8.0, 14.0, inner));
       }
       // a firm skin up high, so every lump has an edge; looser vapour along the base
-      var dens = smoothstep(0.0, mix(1.8, 8.0, low), inner) * 0.97 + smoothstep(-3.0, 5.0, inner) * 0.015;
+      // (a rider flies through that skin, so near them it thickens over a few metres instead of popping)
+      var dens = smoothstep(0.0, mix(mix(1.8, 8.0, low), 7.0, soft), inner) * 0.97 + smoothstep(-3.0, 5.0, inner) * 0.015;
+      dens *= mix(1.0, smoothstep(0.0, 6.0, t), inside.x);
       var lit2 = 0.0;
       if (inside.y > 0.001) {
         // seen from within it is not a wall of grey: shreds and openings that stream past, with light coming through them
         let rag = smoothstep(0.3, 0.66, d1.r * 0.45 + d2.r * 0.55);
         let close = inside.y * (1.0 - smoothstep(30.0, 110.0, t));
-        dens *= mix(1.0, (0.05 + 0.75 * rag * rag) * smoothstep(1.0, 16.0, t), close);
+        dens *= mix(1.0, 0.05 + 0.75 * rag * rag, close);
         lit2 = inside.y * (1.0 - smoothstep(35.0, 130.0, t)) * (1.25 - 0.75 * rag);
       }
       if (dens > 0.003) {
@@ -126,7 +131,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         let gold = mix(vec3f(1.12, 0.93, 0.66), vec3f(1.1, 0.84, 0.78), clamp(soak * 0.16, 0.0, 1.0));
         var lum = SUNCOL * gold * sun1 * crease + amb;
         if (lit2 > 0.0) { lum += SUNCOL * mix(vec3f(1.05, 0.84, 0.7), vec3f(1.12, 0.9, 0.6), mu * 0.5 + 0.5) * lit2 * (0.1 + 0.16 * pow(mu * 0.5 + 0.5, 3.0)); }
-        let stepT = exp(-dens * fine * mix(0.34, 0.12, low));
+        let stepT = exp(-dens * len * mix(0.34, 0.12, low));
         let w = T * (1.0 - stepT);
         col += lum * w;
         seen += t * w;

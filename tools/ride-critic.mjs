@@ -28,8 +28,9 @@ const sheet = (glob, cols, rows, w, file) => ff('-framerate', '1', '-i', glob, '
   await page.goto(`${base}/?hud=0&q=high&clip=ride&t=0`);
   await assertGPU(page);
   await page.waitForFunction(() => window.__sw?.ready || window.__swError, null, { timeout: 180000 });
+  for (const f of fs.readdirSync('.shots')) if (/^ridden-.*-\d-.*\.png$/.test(f)) fs.copyFileSync(path.join('.shots', f), at(f)); // the buttons and hints, from ride-check
   const take = async (t, name, o = {}) => { await page.evaluate(([t, o]) => window.__sw.frame(t, o), [t, o]); await page.screenshot({ path: at(name), ...(name.endsWith('jpg') ? { type: 'jpeg', quality: 95 } : {}) }); };
-  for (const t of [0.6, 2.4, 3.6, 6.2, 8.5, 11, 14, 16.6, 19, 21.5, 24, 26.5]) await take(t, `clip-${t.toFixed(1).padStart(4, '0')}s.jpg`);
+  for (const t of [0.6, 2.4, 3.6, 6.2, 8.5, 11, 14, 16.6, 19, 21.5, 24, 26.5, 28.2, 29.6]) await take(t, `clip-${t.toFixed(1).padStart(4, '0')}s.jpg`);
   for (const t of [3.6, 9, 16.5, 23]) await take(t, `behind-${t.toFixed(1).padStart(4, '0')}s.jpg`, { mix: 1 });
   for (let i = 0; i < 12; i++) await take(7 + i * 0.35, `tmp-bank-${String(i).padStart(2, '0')}.png`);
   sheet(at('tmp-bank-%02d.png'), 4, 3, 860, at('bank.jpg'));

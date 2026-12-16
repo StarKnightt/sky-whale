@@ -57,7 +57,8 @@ export function createUI() {
         : 'A D turn · W dives, S climbs · shift surges · space glides · C looks from behind · R gets off';
       if ($('ridehint').textContent !== hint) $('ridehint').textContent = hint;
       $('ridehint').classList.toggle('gone', moved);
-      $('ride').classList.toggle('idle', resting && !touch);
+      $('ridetip').classList.toggle('gone', moved && resting);
+      $('ride').classList.toggle('idle', resting);
     },
     /** Free flight: keeping the whale company or not, and has the pilot touched anything yet? */
     flying(beside, moved) {

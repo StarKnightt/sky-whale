@@ -449,6 +449,12 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
     cavity = 1.0;
   }
 
+  // sat on, it is wet all over: darker in the sun than dry skin, and never quite black out of it
+  let wetly = ride * (1.0 - smoothstep(20.0, 45.0, dist));
+  // and the white of the flippers is old ivory in this light, not paper
+  let ivory = wetly * smoothstep(0.1, 0.4, dot(col, vec3f(0.333)));
+  col *= mix(vec3f(1.0), vec3f(0.78, 0.68, 0.56), ivory);
+
   let NoV = max(dot(n, V), 0.02);
   // where the low sun only grazes the skin the shadow would break into combed patches: there it is looked up further out
   let graze = 1.0 - clamp(dot(smooth1, SUN), 0.0, 1.0);
@@ -471,11 +477,9 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   let cloudy = smoothstep(-22.0, 4.0, cv.r) * inBox;
   // inside a lit cloud the light still comes mostly from the sun's side, so the near side stays dark
   let sunward = pow(dot(n, SUN) * 0.5 + 0.5, 2.2);
-  amb = mix(amb, SUNCOL * (0.05 + 0.16 * exp(-cv.g * 0.35)) * (0.07 + 1.3 * sunward + 0.3 * ride) + SKYAMB * 0.17, cloudy); // ridden, the near side is the side you look at: vapour all round it glows
+  amb = mix(amb, SUNCOL * (0.05 + 0.16 * exp(-cv.g * 0.35)) * (0.07 + 1.3 * sunward + 0.75 * ride) + SKYAMB * 0.17, cloudy); // ridden, the near side is the side you look at: vapour all round it glows
 
-  // sat on, it is wet all over: darker in the sun than dry skin, and never quite black out of it
-  let wetly = ride * (1.0 - smoothstep(20.0, 45.0, dist));
-  var out = col * (SUNCOL * (lit * shadow * 0.95 + thin * shadow) * (1.0 - 0.62 * wetly) + amb * 0.92 * cavity * (1.0 + 1.9 * wetly * (1.0 - cloudy)));
+  var out = col * (SUNCOL * (lit * shadow * 0.95 + thin * shadow) * (1.0 - 0.62 * wetly) + amb * 0.92 * cavity * (1.0 + 1.9 * (wetly - ivory) * (1.0 - cloudy)));
 
   // damp: a broad soft sheen, with a little more light where the skin is wettest
   let H = normalize(V + SUN);

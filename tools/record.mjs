@@ -90,7 +90,7 @@ const check = async () => { if (errors.length) await bye(1, errors.join('\n')); 
 const tag = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709';
 const bt709 = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv'];
 const toYUV = ['-vf', `${shrink},format=yuv420p,${sharpen},${tag}`, ...bt709];
-const master = ['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-cq', '16', '-b:v', '0', '-maxrate', '90M', '-bufsize', '180M'];
+const master = ['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-profile:v', 'high', '-rc', 'vbr', '-cq', '16', '-b:v', '0', '-maxrate', '90M', '-bufsize', '180M'];
 
 async function renderRange(first, last, file) {
   const part = `${file}.part.mp4`;
@@ -183,7 +183,7 @@ run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nven
 // the full-quality master stays on this machine; the copy in the repo is sized to fit under GitHub's 100 MB
 run(['-i', joined, '-i', wav, '-c:v', 'copy', ...audio, 'media/sky-whale-film-master.mp4']);
 const kbps = Math.floor((88 * 8192) / length) - 200;
-run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-multipass', 'fullres',
+run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-profile:v', 'high', '-rc', 'vbr', '-multipass', 'fullres',
   '-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.7)}k`, '-bufsize', `${kbps * 3}k`, '-spatial-aq', '1', '-temporal-aq', '1',
   '-rc-lookahead', '32', '-bf', '3', '-pix_fmt', 'yuv420p', ...bt709,
   ...audio, 'media/sky-whale-film.mp4']);

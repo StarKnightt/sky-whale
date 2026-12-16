@@ -3,12 +3,10 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Critic round 2 still calls the whale's anatomy fake (the flipper's shoulder joint), so by the rule in PROMPT.md the whale is now made in Blender:
-`tools/blender/whale.py`, run with `E:\blender\blender-5.1.2-windows-x64\blender.exe --background --python tools/blender/whale.py`, writes `src/whale/whale.glb`
-(one skin, body and fins grown together, spine rig). The page then loads that glb and drives its bones from `src/whale/swim.js`.
-After that: the other round 2 points (below), flight-check, world-check, bench, then `node tools/critic-set.mjs 3` and critic round 3 with a new agent.
-When nothing major is left: RENDER-READY.md with 6 stills from the film path, then check for GO.txt every 60 s. After GO: `pnpm record`, stills, OG image, README
-(golden-line style), DONE.md, local commit. Never push.
+Critic round 3 is running on `.shots/critic3/` (a new separate agent). Fix what it calls MAJOR, then the cheap MINOR points, log the round below,
+re-run `node tools/flight-check.mjs`, `node tools/check.mjs`, the bench, `node tools/ui-check.mjs`, then round 4 only if something major was left (5 rounds at most).
+When nothing major is left: RENDER-READY.md with 6 stills from the film path (`node tools/record.mjs --stills t1,t2,...`), then check for GO.txt every 60 s.
+After GO: `node tools/record.mjs` (about 55 min, 0.96 s per frame, 3,480 frames), stills, OG image, README (golden-line style), `pnpm build`, DONE.md, local commit. Never push.
 
 ## Declare
 - WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 36 m long, swimming through the air over it.
@@ -21,6 +19,8 @@ When nothing major is left: RENDER-READY.md with 6 stills from the film path, th
 ## Whale: how it is made
 - Rule from Prasen (added after start): three.js first, code only. If the separate critic still says the whale looks fake (shape, anatomy, skin or swimming) after critic round 2, make it in Blender headless with my own python script and export a glb. Everything else stays code. Say in PROGRESS.md and DONE.md which way was used.
 - Rounds 1 and 2 were judged on a three.js-only whale. Round 2 said: shape, skin and swimming convincing, anatomy fake (shoulder joint). So the rule applies: Blender.
+- **Done: the whale is made in Blender**, headless, by my own script `tools/blender/whale.py` (nothing downloaded): body, flippers and flukes grown as one volume, sculpted pleats, knobs, folds and lids, 332 barnacles, a spine rig of 36 bones, shading data baked on the GPU.
+  `node tools/blender/pack.mjs` packs it to `src/whale/whale.glb` (3 MB). The skin's colours and the swimming stay code in the page (`src/whale/skin.js`, `src/whale/swim.js`).
 
 ## World plan (metres, x east, y up, z south to the sea)
 - hill rises to the north (-z), quay near z = 40, beach to the east, headland to the west, breakwater and lighthouse curling out from the east side of the harbour.

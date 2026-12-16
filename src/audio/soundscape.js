@@ -168,10 +168,10 @@ export class Soundscape {
     to(this.whistle.level, s.speed * s.speed * 0.045 * (0.4 + s.gust));
     to(this.whistle.filter, 850 + s.speed * 900 + s.gust * 300);
     to(this.buffet.level, s.speed * 0.1 * s.gust);
-    to(this.swell.level, s.sea * (0.17 + 0.09 * s.gust));
-    to(this.hiss.level, s.sea * s.sea * 0.05 * (0.6 + s.gust * 0.8));
-    to(this.bulk.level, s.whale * 0.5);
-    to(this.voices.level, s.town * 0.34);
+    to(this.swell.level, s.sea * (0.2 + 0.1 * s.gust));
+    to(this.hiss.level, s.sea * 0.1 * (0.6 + s.gust * 0.8));
+    to(this.bulk.level, s.whale * 0.3);
+    to(this.voices.level, s.town * 0.85);
   }
 
   /** Route a one-shot to the mix with a pan position. */
@@ -285,8 +285,9 @@ export class Soundscape {
     const ctx = this.ctx, end = at + length;
     const voice = this.gain(0);
     voice.gain.setValueAtTime(0, at);
-    voice.gain.linearRampToValueAtTime(loud, at + length * 0.3);
-    voice.gain.setValueAtTime(loud, at + length * 0.62);
+    const level = loud * 0.36;
+    voice.gain.linearRampToValueAtTime(level, at + length * 0.3);
+    voice.gain.setValueAtTime(level, at + length * 0.62);
     voice.gain.linearRampToValueAtTime(0, end);
     const base = [46, 58, 74][kind] * (0.97 + this.rand() * 0.06), last = [41, 92, 47][kind];
     const glide = (param, k) => {
@@ -318,7 +319,7 @@ export class Soundscape {
     const nose = this.filter('peaking', 310, 3);
     nose.gain.value = 9;
     throat.connect(nose).connect(voice);
-    this.place(voice, pan, this.air, 2.4);
+    this.place(voice, pan, this.air, 1.5);
     for (const o of made) { o.start(at); o.stop(end + 0.05); }
   }
 

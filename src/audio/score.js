@@ -69,24 +69,24 @@ function schedule(s) {
   // the bell strikes as it comes out of the cloud, and the pigeons go up
   for (let i = 0; i < 7; i++) {
     const t = 1.15 + i * 2.15, h = hear(at(t), BELL, 210);
-    s.bell(t, 0.016 + h.near * 0.1, h.pan * 0.7);
+    s.bell(t, 0.03 + h.near * 0.2, h.pan * 0.7);
   }
-  for (const t of [33.2, 35.4, 37.6, 54.2, 56.4]) { const h = hear(at(t), BELL, 420); s.bell(t, 0.012 + h.near * 0.03, h.pan * 0.6); }
-  s.wings(2.5, 2.6, 0.12, 0.5);
+  for (const t of [33.2, 35.4, 37.6, 54.2, 56.4]) { const h = hear(at(t), BELL, 420); s.bell(t, 0.02 + h.near * 0.07, h.pan * 0.6); }
+  s.wings(2.5, 2.6, 0.22, 0.5);
 
   // waves on the beach and on the breakwater
   for (const [x, period, first, power] of [[150, 6.1, 1.1, 1], [210, 5.3, 3.2, 1], [280, 6.7, 0.4, 0.8]]) {
     for (let t = first; t < FILM_LENGTH; t += period * (0.9 + rand() * 0.2)) {
       const h = hear(at(t), new THREE.Vector3(x, 1, shoreZ(x)), 190);
-      s.crash(t, h.near * power * 0.6, h.pan, 1.5);
+      s.crash(t, h.near * power * 0.95, h.pan, 1.5);
     }
   }
   for (let t = 0.8; t < FILM_LENGTH; t += 1.3 + rand() * 1.8) {
     const q = BREAKWATER[(rand() * BREAKWATER.length) | 0], h = hear(at(t), new THREE.Vector3(q[0], 2, q[1]), 130);
-    s.crash(t, h.near * 0.5, h.pan, 1);
+    s.crash(t, h.near * 0.8, h.pan, 1);
   }
   // gulls, near and far
-  for (let t = 0.7; t < FILM_LENGTH - 1; t += 0.9 + rand() * 2.4) s.gull(t, 0.01 + rand() * rand() * 0.05, rand() * 1.8 - 0.9, 0.82 + rand() * 0.45);
+  for (let t = 0.7; t < FILM_LENGTH - 1; t += 0.9 + rand() * 2.4) s.gull(t, 0.024 + rand() * rand() * 0.1, rand() * 1.8 - 0.9, 0.82 + rand() * 0.45);
   // a fishing boat coming in under us
   s.engine(21.5, 8, 0.13, 0.4);
   // that much animal pushes air: a slow rush with each near pass and each stroke close by
@@ -160,7 +160,7 @@ export function liveEars(ctx, output) {
       const st = listen(pose, speed + 2, t);
       if (now >= next.set) { s.set(st, now, 0.2); next.set = now + 0.08; }
       if (now >= next.gull) {
-        s.gull(now + 0.05, 0.012 + Math.random() * 0.035, Math.random() * 1.8 - 0.9, 0.85 + Math.random() * 0.35);
+        s.gull(now + 0.05, 0.024 + Math.random() * 0.07, Math.random() * 1.8 - 0.9, 0.85 + Math.random() * 0.35);
         next.gull = now + 1.3 + Math.random() * 3.6;
       }
       if (now >= next.crash) {
@@ -176,7 +176,7 @@ export function liveEars(ctx, output) {
       }
       if (now >= next.bell) {
         const h = hear(pose, BELL, 320), n = 2 + ((Math.random() * 4) | 0);
-        for (let i = 0; i < n; i++) s.bell(now + 0.1 + i * 2.15, 0.012 + h.near * 0.09, h.pan * 0.7);
+        for (let i = 0; i < n; i++) s.bell(now + 0.1 + i * 2.15, 0.02 + h.near * 0.17, h.pan * 0.7);
         next.bell = now + 45 + Math.random() * 30;
       }
     },

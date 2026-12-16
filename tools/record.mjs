@@ -1,5 +1,5 @@
 // Renders the film frame by frame on the GPU, encodes it with NVENC and lays the page's own soundtrack under it.
-//   node tools/record.mjs                        the whole film -> media/bottle-sea-film.mp4, -x.mp4 and -master.mp4
+//   node tools/record.mjs                        the whole film -> media/sky-whale-film.mp4, -x.mp4 and -master.mp4
 //   node tools/record.mjs --from 10 --to 13      a short test -> .record/test.mp4
 //   node tools/record.mjs --stills 0.45,11.2     stills through the same pipeline -> .record/still-*.png
 //   options: --samples 4  --scale 2  --nobuild  --fresh
@@ -69,16 +69,16 @@ const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const errors = watchPage(page);
 await page.goto(`${base}/?hud=0&q=film&t=0`);
 await assertGPU(page);
-await page.waitForFunction(() => window.__bs?.ready || window.__bsError, null, { timeout: 600000 });
-const failed = await page.evaluate(() => window.__bsError);
+await page.waitForFunction(() => window.__sw?.ready || window.__swError, null, { timeout: 600000 });
+const failed = await page.evaluate(() => window.__swError);
 if (failed) await bye(1, failed);
-const length = await page.evaluate(() => window.__bs.length);
+const length = await page.evaluate(() => window.__sw.length);
 
 const render = (frames, warm) => page.evaluate(async ({ frames, warm, o, fps }) => {
   // the first draw after a jump in time can still hold the previous moment's shadows
-  if (warm) await window.__bs.record(frames[0] / fps, o);
+  if (warm) await window.__sw.record(frames[0] / fps, o);
   for (const i of frames) {
-    const pixels = await window.__bs.record(i / fps, o);
+    const pixels = await window.__sw.record(i / fps, o);
     const r = await fetch('/frame', { method: 'POST', body: pixels });
     if (!r.ok) throw new Error(`frame ${i}: ${await r.text()}`);
   }
@@ -126,7 +126,7 @@ if (stills) {
 async function soundtrack() {
   const file = path.join(work, 'soundtrack.wav');
   const b64 = await page.evaluate(async () => {
-    const bytes = await window.__bs.soundtrack();
+    const bytes = await window.__sw.soundtrack();
     return new Promise((resolve) => {
       const r = new FileReader();
       r.onload = () => resolve(r.result.split(',')[1]);
@@ -177,17 +177,17 @@ const audio = ['-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+fastst
 // the copy for posting to X, which re-encodes whatever it is given, so it gets plenty of bits to start from. Held to
 // a bitrate: asking for a quality level (-cq 17) ran to 51 Mbps, past X's 512 MB upload limit.
 run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-profile:v', 'high',
-  '-rc', 'vbr', '-multipass', 'fullres', '-b:v', '38M', '-maxrate', '55M', '-bufsize', '110M', '-spatial-aq', '1', '-temporal-aq', '1',
+  '-rc', 'vbr', '-multipass', 'fullres', '-b:v', '40M', '-maxrate', '58M', '-bufsize', '110M', '-spatial-aq', '1', '-temporal-aq', '1',
   '-pix_fmt', 'yuv420p', ...bt709,
-  '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', 'media/bottle-sea-film-x.mp4']);
+  '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', 'media/sky-whale-film-x.mp4']);
 // the full-quality master stays on this machine; the copy in the repo is sized to fit under GitHub's 100 MB
-run(['-i', joined, '-i', wav, '-c:v', 'copy', ...audio, 'media/bottle-sea-film-master.mp4']);
+run(['-i', joined, '-i', wav, '-c:v', 'copy', ...audio, 'media/sky-whale-film-master.mp4']);
 const kbps = Math.floor((88 * 8192) / length) - 200;
 run(['-hwaccel', 'cuda', '-i', joined, '-i', wav, '-vf', tag, '-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-rc', 'vbr', '-multipass', 'fullres',
   '-b:v', `${kbps}k`, '-maxrate', `${Math.round(kbps * 1.7)}k`, '-bufsize', `${kbps * 3}k`, '-spatial-aq', '1', '-temporal-aq', '1',
   '-rc-lookahead', '32', '-bf', '3', '-pix_fmt', 'yuv420p', ...bt709,
-  ...audio, 'media/bottle-sea-film.mp4']);
+  ...audio, 'media/sky-whale-film.mp4']);
 const mb = (f) => (fs.statSync(f).size / 1048576).toFixed(1);
 console.log(`[record] done in ${((Date.now() - began) / 60000).toFixed(1)} min`);
-console.log(`media/bottle-sea-film.mp4 ${mb('media/bottle-sea-film.mp4')} MB, x ${mb('media/bottle-sea-film-x.mp4')} MB, master ${mb('media/bottle-sea-film-master.mp4')} MB`);
+console.log(`media/sky-whale-film.mp4 ${mb('media/sky-whale-film.mp4')} MB, x ${mb('media/sky-whale-film-x.mp4')} MB, master ${mb('media/sky-whale-film-master.mp4')} MB`);
 await bye(0);

@@ -1,4 +1,4 @@
-﻿run-build.ps1
+run-build.ps1
 GO.txt
 refs/
 node_modules/
@@ -12,3 +12,7 @@ candidates/
 candidates2/
 candidates3/
 candidates4/
+.record/
+media/sky-whale-film-master.mp4
+# about 290 MB, over the 100 MB GitHub takes; media/sky-whale-film.mp4 is the copy in the repo
+media/sky-whale-film-x.mp4

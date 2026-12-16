@@ -92,7 +92,7 @@ export function showFallback() {
   box.hidden = false;
   const video = box.querySelector('video');
   video.poster = $('poster').src;
-  video.src = 'media/sky-whale-film-x.mp4';
+  video.src = 'media/sky-whale-film.mp4';
 }
 
 export function hideAll() {

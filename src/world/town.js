@@ -3,9 +3,9 @@
 import { Mesher, MAT } from './mesher.js';
 import { house } from './house.js';
 import { config } from '../config.js';
-import { lerp, smoothstep, fbm2 } from '../core/math.js';
+import { lerp, smoothstep, fbm2, rng } from '../core/math.js';
 import {
-  QUAY, ROWS, STREET, SQUARE, CHURCH, BREAKWATER, LIGHTHOUSE, rowPitch, rowZ, rowTilt, rowLevel, shoreZ, inland, groundHeight,
+  QUAY, ROWS, STREET, SQUARE, CHURCH, BREAKWATER, LIGHTHOUSE, rowPitch, rowZ, rowTilt, rowLevel, shoreZ, inland, groundHeight, cove,
 } from './land.js';
 import {
   BLOOMS, GREEN, pick, tone, leaves, pot, laundry, netHeap, creels, barrel, crates, ropeCoil, skiff, cafe, lampPost, stall, bunting, gardenTree,
@@ -104,7 +104,7 @@ export function buildTown(blocks, rand) {
       const gapRight = next - x - w > 0.5 || next >= end;
       const top = house(blocks.at(cx, z), rand, {
         x: cx, y, z, rot: rowTilt(cx, k + 0.5) + (rand() - 0.5) * 0.05, w, d, floors: tall,
-        wall: tone(pick(rand, WALLS), 0.82 + rand() * 0.26), roof: pick(rand, ROOFS),
+        wall: tone(pick(rand, WALLS), (0.82 + rand() * 0.26) * (low ? 0.74 : 1)), roof: pick(rand, ROOFS),
         bury: square ? 4 : 2, sides: [!lastGap, !gapRight], shop: k === 0 || square || rand() < 0.25, detail, spots,
         quiet: filmDistance(cx, y + tall * 3.1 + 3, z) < 17, rich: filmDistance(cx, y + tall * 2, z) < 22,
       });
@@ -123,6 +123,7 @@ export function buildTown(blocks, rand) {
   breakwater(blocks, rand);
   buildLighthouse(blocks.at(LIGHTHOUSE.x, LIGHTHOUSE.z), rand);
   headland(blocks, rand, take, detail);
+  fallenRocks(blocks, rng(771), detail);
   const beach = seafront(blocks, rand, take, detail);
 
   /** Keeps wild plants out of buildings, streets and the quay. */
@@ -445,6 +446,23 @@ function headland(blocks, rand, take, detail) {
   }
 }
 
+/** What has come down from the cliffs: blocks of every size lying in the surf along the open coast. */
+function fallenRocks(blocks, rand, detail) {
+  for (const [x0, x1] of [[-345, -146], [352, 470]]) {
+    for (let x = x0; x < x1;) {
+      const s = (shoreZ(x + 1) - shoreZ(x - 1)) / 2, n = Math.sqrt(1 + s * s), z = shoreZ(x);
+      x += (1.6 + rand() * 2.2) / n / Math.max(detail, 0.5);
+      // nothing where the quay begins
+      if (x > -153 && x < 0) continue;
+      const bite = cove(x, z);
+      for (let k = 0; k < 3; k++) {
+        const size = 1 + Math.pow(rand(), 2.6) * 5.2, off = -bite + (rand() - 0.4) * 6.5;
+        boulder(blocks.at(x, z), rand, x - (s / n) * off + (rand() - 0.5) * 2, -0.5 - size * 0.12 + rand() * 0.9, z + off / n, size);
+      }
+    }
+  }
+}
+
 /** The beach: ranks of umbrellas, a promenade with palms and hotels behind it, villas on the slope above. */
 function seafront(blocks, rand, take, detail) {
   const COLORS = [[[0.6, 0.06, 0.035], [0.68, 0.63, 0.52]], [[0.05, 0.2, 0.4], [0.68, 0.63, 0.52]], [[0.7, 0.45, 0.06], [0.7, 0.45, 0.06]], [[0.06, 0.28, 0.22], [0.68, 0.63, 0.52]]];
@@ -496,7 +514,7 @@ function seafront(blocks, rand, take, detail) {
     const y = groundHeight(x, z + 5);
     house(blocks.at(x, z), rand, {
       x, y: y - 0.3, z, rot: -Math.atan(s), w: 10 + rand() * 5, d: 9 + rand() * 2, floors: 3 + ((rand() * 3) | 0),
-      wall: tone(pick(rand, WALLS), 1), roof: pick(rand, ROOFS), detail, shop: rand() < 0.5,
+      wall: tone(pick(rand, WALLS), 1), roof: pick(rand, ROOFS), detail, shop: rand() < 0.5, rich: true,
     });
     take(x, z, 11);
   }

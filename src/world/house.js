@@ -88,6 +88,7 @@ function tiledRoof(m, rand, w, d, h, wall, roof, hip, age) {
   } else {
     m.face([[w / 2, h, d / 2], [w / 2, h, -d / 2], [w / 2, h + rise, 0]], wall, MAT.plaster);
     m.face([[-w / 2, h, -d / 2], [-w / 2, h, d / 2], [-w / 2, h + rise, 0]], wall, MAT.plaster);
+    gables(m, rng(Math.floor(w * 977 + h * 131)), w, d, h, rise, wall);
   }
   // the scalloped edge of the lowest course
   for (const z of [f, g]) {
@@ -117,6 +118,24 @@ function tiledRoof(m, rand, w, d, h, wall, roof, hip, age) {
     m.rod([x, h + rise * 0.7, 0], [x, top, 0], 0.026, IRON, MAT.metal);
   }
   return rise;
+}
+
+/** What a gable end carries: an attic window or a pair of vents, a tie-bar plate, old mended plaster. */
+function gables(m, rand, w, d, h, rise, wall) {
+  const frame = pick(rand, FRAMES), shut = pick(rand, SHUTTERS);
+  for (const s of [-1, 1]) {
+    m.push([(s * w) / 2, 0, 0], (s * Math.PI) / 2);
+    const x = (rand() - 0.5) * 0.5, y = h - 0.95 + rand() * 0.25, k = rand();
+    for (let i = 0; i < 3; i++) m.plate((rand() - 0.5) * d * 0.7, h - 1.9 + rand() * 1.3, 0.008 + i * 0.003, 0.7 + rand() * 1.5, 0.5 + rand() * 0.9, tone(wall, 0.72 + rand() * 0.2), MAT.plaster);
+    if (k < 0.75) {
+      m.slab(x, y - 0.08, 0.02, 0.98, 1.22, 0.07, frame, MAT.stone);
+      pane(m, x, y, 0.065, 0.72, 1.02);
+      m.slab(x, y - 0.1, 0.08, 1.05, 0.06, 0.17, frame, MAT.stone, true);
+      if (rand() < 0.6) for (const q of [-1, 1]) leaf(m, x + q * 0.56, y, 0.07, 0.36, 1.02, 0.045, shut);
+    } else for (const q of [-0.5, 0.5]) m.slab(x + q, y + 0.5, 0.02, 0.26, 0.36, 0.05, tone(wall, 0.35), MAT.metal);
+    if (rand() < 0.3) for (const q of [-1, 1]) m.rod([x + 1.6 - q * 0.12, h - 0.32, 0.03], [x + 1.6 + q * 0.12, h - 0.08, 0.03], 0.03, IRON, MAT.metal);
+    m.pop();
+  }
 }
 
 function flatRoof(m, rand, w, d, h, wall, quiet) {

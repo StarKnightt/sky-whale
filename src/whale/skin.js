@@ -327,9 +327,14 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   }
 
   let NoV = max(dot(n, V), 0.02);
-  let shadow = whaleSelf(wp + smooth1 * 0.35, wmat, wmap, sh) * cloudSun(wp + smooth1 * 2.0, vol, sv);
+  // where the low sun only grazes the skin the shadow would break into combed patches: there it is looked up further out
+  let graze = 1.0 - clamp(dot(smooth1, SUN), 0.0, 1.0);
+  var shadow = whaleSelf(wp + smooth1 * (0.35 + 1.1 * graze * graze), wmat, wmap, sh, 0.0005 + 0.0035 * graze * graze, 0.0032 + 0.02 * graze * graze) * cloudSun(wp + smooth1 * 2.0, vol, sv);
+  shadow = mix(shadow, shadow * 0.35 + 0.65 * cloudSun(wp + smooth1 * 2.0, vol, sv), smoothstep(0.72, 0.95, graze));
   let NoL = dot(n, SUN);
-  let lit = max(NoL, 0.0) * smoothstep(-0.05, 0.12, dot(smooth1, SUN));
+  // a body this round and this soft has no hard line between its lit and its dark side
+  let bend = clamp((dot(smooth1, SUN) + 0.2) / 1.2, 0.0, 1.0);
+  let lit = mix(max(NoL, 0.0) * smoothstep(-0.05, 0.12, dot(smooth1, SUN)), bend * bend, smoothstep(0.55, 0.9, graze) * 0.8);
   // thin edges of the fins glow a little with the sun behind them
   let thin = select(0.0, blend.x, part == 0) * max(-NoL, 0.0) * 0.1;
 
@@ -373,17 +378,17 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   out = aerial(out, cam, wp);
   return vec4f(out, 2.0 + log(max(dist, 1.0)));
 }
-fn whaleSelf(wp: vec3f, m: mat4x4f, map: texture_depth_2d, s: sampler_comparison) -> f32 {
+fn whaleSelf(wp: vec3f, m: mat4x4f, map: texture_depth_2d, s: sampler_comparison, bias: f32, wide: f32) -> f32 {
   let sc = m * vec4f(wp, 1.0);
   let uv = vec2f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
-  let z = sc.z - 0.0005;
+  let z = sc.z - bias;
   var sum = 0.0;
-  for (var i = 0; i < 9; i++) {
+  for (var i = 0; i < 18; i++) {
     let a = f32(i) * 2.39996;
-    let q = sqrt((f32(i) + 0.4) / 9.0) * 0.0032;
+    let q = sqrt((f32(i) + 0.4) / 18.0) * wide;
     sum += textureSampleCompareLevel(map, s, uv + vec2f(cos(a), sin(a)) * q, z);
   }
-  return sum / 9.0;
+  return sum / 18.0;
 }
 `, [skyLib, shadowLib]);
 

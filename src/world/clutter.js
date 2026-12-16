@@ -63,10 +63,11 @@ export function laundry(m, shared, a, b) {
   let s = 0.15 + rand() * 0.3;
   while (s < len - 0.5) {
     const kind = rand(), room = len - s - 0.1, wind = (rand() - 0.35) * 0.4, ph = rand() * 6.3, n = 1.5 + rand() * 1.5;
-    const piece = (s0, w, h, taper, lean = 0, top = 0) => (f, g) => {
+    const piece = (s0, w, h, taper, lean = 0, top = 0, whole = h) => (f, g) => {
       // gathers start at the pegs and open out on the way down
       const along = s0 + w * (0.5 + (f - 0.5) * (1 + taper * g)) + lean * g;
-      const out = wind * g * g + Math.sin(f * Math.PI * 2 * n + ph + g * 0.7) * 0.045 * (0.25 + g) + Math.sin(f * 9 + ph * 2 + g * 3) * 0.012;
+      const hang = (top + h * g) / whole;
+      const out = wind * hang * hang + Math.sin(((along - s) / 0.5) * Math.PI * n + ph + hang * 0.7) * 0.045 * (0.25 + hang) + Math.sin(along * 9 + ph * 2 + hang * 3) * 0.012;
       const y = a[1] - sag(Math.min(along, len)) - top - h * g - (1 - g) * 0.03 * Math.sin(f * Math.PI);
       return [a[0] + ux * along - uz * out, y, a[2] + uz * along + ux * out];
     };
@@ -82,14 +83,14 @@ export function laundry(m, shared, a, b) {
       w = Math.min(0.52, room);
       const c = tone(rand() < 0.5 ? pick(rand, LINEN) : pick(rand, CLOTHES), 0.62 + rand() * 0.25);
       drape(m, rand, piece(s, w, 0.64, -0.12), c, 5, 3);
-      drape(m, rand, piece(s + 0.01, 0.13, 0.46, -0.2, -0.1, 0.46), c, 2, 2);
-      drape(m, rand, piece(s + w - 0.14, 0.13, 0.46, -0.2, 0.1, 0.46), c, 2, 2);
+      drape(m, rand, piece(s + 0.03, 0.13, 0.4, -0.2, -0.07, 0.42, 0.64), c, 2, 2);
+      drape(m, rand, piece(s + w - 0.16, 0.13, 0.4, -0.2, 0.07, 0.42, 0.64), c, 2, 2);
     } else {
       w = Math.min(0.46, room);
       const c = pick(rand, [[0.05, 0.07, 0.13], [0.1, 0.1, 0.1], [0.22, 0.17, 0.11]]);
-      drape(m, rand, piece(s, w, 0.26, 0), c, 4, 1);
-      drape(m, rand, piece(s, w * 0.46, 0.72, -0.25, 0, 0.25), c, 2, 3);
-      drape(m, rand, piece(s + w * 0.54, w * 0.46, 0.72, -0.25, 0, 0.25), c, 2, 3);
+      drape(m, rand, piece(s, w, 0.28, 0, 0, 0, 0.97), c, 4, 1);
+      drape(m, rand, piece(s, w * 0.48, 0.72, -0.2, 0, 0.25, 0.97), c, 2, 3);
+      drape(m, rand, piece(s + w * 0.52, w * 0.48, 0.72, -0.2, 0, 0.25, 0.97), c, 2, 3);
     }
     s += w + 0.06 + rand() * 0.45;
   }

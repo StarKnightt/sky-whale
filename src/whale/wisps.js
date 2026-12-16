@@ -114,7 +114,7 @@ export class Wisps {
         const half = (0.08 + (0.3 + 0.5 * wet) * Math.pow(age, 0.8)) * (0.6 + 0.9 * noise2(when * 2.1 + s * 3.1, 4.4)) * (0.6 + 0.4 * src.w);
         // it comes off in breaths, not in a line: some beats leave a curl of mist behind, most leave nothing
         const breath = smoothstep(0.45, 0.8, noise2(when * 1.15 + s * 5.3, 9.1)), short = Math.max(0, 1 - age);
-        const strength = (1.2 * wet * src.w * (0.35 + 0.65 * breath) * Math.pow(1 - f, 1.5) + 0.26 * src.clear * breath * short * short) * smoothstep(0, 0.06, age);
+        const strength = (1.2 * wet * src.w * (0.35 + 0.65 * breath) * Math.pow(1 - f, 1.5) + 0.12 * src.clear * breath * short * short) * smoothstep(0, 0.06, age);
         const o = (s * N + i) * 2;
         for (let e = 0; e < 2; e++) {
           const v = e * 2 - 1, at = o + e;

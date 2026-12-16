@@ -72,6 +72,13 @@ export function wildness(x, z) {
   return d < 0 ? 0 : clamp(Math.max(west, east, up));
 }
 
+/** Metres the sea has bitten into the cliffs here: narrow gullies between buttresses. */
+export function cove(x, z) {
+  const rib = Math.abs(fbm2(x * 0.024 + 21, z * 0.024 + 8, 3) * 2 - 1);
+  return 13 * (1 - smoothstep(0.02, 0.24, rib)) + 5 * (1 - smoothstep(0.05, 0.3, Math.abs(noise2(x * 0.085 + 4, z * 0.085) * 2 - 1)));
+}
+export const rockCoast = (x) => clamp(smoothstep(-150, -176, x) + smoothstep(345, 400, x));
+
 export function groundHeight(x, z) {
   const d = inland(x, z);
   const beach = beachness(x);
@@ -113,9 +120,13 @@ export function groundHeight(x, z) {
   if (coastOpen > 0) {
     const crag = (fbm2(x * 0.05 + 11, z * 0.05 + 4, 4) - 0.5);
     const top = lerp(17 + 13 * head, y + 9, smoothstep(26, 120, d)) + crag * 9;
-    const edge = clamp(d / (9 + 7 * (crag + 0.5)));
-    const cliff = top * (1 - (1 - edge) ** 2.2) + smoothstep(8, 60, d) * 5;
-    y = lerp(y, Math.max(cliff, 0.2), coastOpen);
+    const bite = cove(x, z), in1 = d - bite;
+    const edge = clamp(in1 / (9 + 7 * (crag + 0.5)));
+    let cliff = top * (1 - (1 - edge) ** 2.2) + smoothstep(8, 60, in1) * 5 - bite * 0.35 * smoothstep(60, 12, d);
+    // harder beds stand out as ledges, dipping along the coast
+    const q = (cliff + x * 0.11 + z * 0.05 + (crag + 0.5) * 5) / 5.2, f = q - Math.floor(q);
+    cliff += (smoothstep(0.3, 1, f) - f) * 5.2 * 0.7 * (1 - smoothstep(24, 46, d)) * edge;
+    y = lerp(y, in1 < 0 ? Math.max(in1 * 0.3, -1.8) : Math.max(cliff, 0.2), coastOpen);
   }
   const tw = townness(x, z);
   if (tw > 0) {

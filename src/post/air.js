@@ -100,8 +100,11 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         }
         // the straight light dies within a few metres and every lump in its way counts, so the bright rim is thin and
         // broken; what has been passed on inside the cloud carries further and fades slowly into the shade
-        let od = v.g * 2.6 + max(inner, 0.0) * 0.05 + shut * 1.5;
-        let soak = v.g * 1.2 + shut * 0.55;
+        // (the stored depth is smooth, so it is roughed up by the same lumps: light reaches in between them and stops at each)
+        let lump = smoothstep(0.24, 0.72, d1.r * 0.5 + d2.r * 0.5);
+        let deepness = v.g * mix(3.0, 0.6, lump);
+        let od = deepness * 2.6 + max(inner, 0.0) * 0.05 + shut * 1.6;
+        let soak = deepness * 1.5 + v.g * 0.5 + shut * 0.6;
         let direct = exp(-od) * phase0 * 5.4;
         let sun1 = (direct / (1.0 + direct * 0.16) + exp(-soak * 0.5) * phase1 * 1.75 + exp(-soak * 0.17) * mix(0.1, 0.34, phase1 * 2.0)) * whaleLit;
         let relief = mix(1.55, 0.58, shut);

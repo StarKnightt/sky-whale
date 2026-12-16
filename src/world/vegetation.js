@@ -53,31 +53,33 @@ function leafTexture(seed, { count, length, width, colors, spread = 1 }) {
   return t;
 }
 
-/** One palm frond lying along the card, leaflets either side of the rib. */
+/** One palm frond lying along the card: slim leaflets with daylight between them, hanging from a pale rib. */
 function frondTexture() {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext('2d'), r = rng(17);
-  for (let i = 0; i < 150; i++) {
-    const f = i / 150, x = 6 + f * 238, side = i % 2 ? 1 : -1, len = 58 * Math.sin(Math.PI * Math.pow(0.12 + f * 0.86, 0.8)) + 6;
-    const k = 0.7 + r() * 0.5;
-    g.strokeStyle = `rgb(${[80, 94, 42].map((v) => (v * k) | 0).join(',')})`;
-    g.lineWidth = 2.6;
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d'), r = rng(17), n = 124;
+  for (let i = 0; i < n; i++) {
+    const f = i / n, x = 30 + f * 452, side = i % 2 ? 1 : -1;
+    const len = (118 * Math.pow(Math.sin(Math.PI * Math.pow(0.1 + f * 0.88, 0.75)), 0.7) + 8) * (0.72 + r() * 0.4);
+    const k = 0.6 + r() * 0.7, dry = r() < 0.12;
+    g.fillStyle = `rgb(${(dry ? [128, 112, 62] : [72, 88, 42]).map((v) => (v * k) | 0).join(',')})`;
+    const tx = x + 34 + r() * 26, ty = 128 + side * len, bx = x + 12, by = 128 + side * len * 0.55, t = 3.4;
     g.beginPath();
-    g.moveTo(x, 64);
-    g.quadraticCurveTo(x + 12, 64 + side * len * 0.6, x + 22 + r() * 6, 64 + side * len);
-    g.stroke();
+    g.moveTo(x - t, 128);
+    g.quadraticCurveTo(bx - t, by, tx, ty);
+    g.quadraticCurveTo(bx + t, by, x + t, 128);
+    g.fill();
   }
-  g.strokeStyle = 'rgb(132,120,62)';
-  g.lineWidth = 4;
+  g.strokeStyle = 'rgb(138,126,70)';
+  g.lineWidth = 6;
   g.beginPath();
-  g.moveTo(0, 64);
-  g.lineTo(250, 64);
+  g.moveTo(0, 128);
+  g.lineTo(490, 128);
   g.stroke();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
   t.flipY = false;
   return t;
 }
@@ -98,7 +100,9 @@ fn leafShade(wp: vec3f, nrm: vec3f, uvv: vec2f, part: vec2f, cam: vec3f, leaves:
   let wrap = clamp((dot(n, SUN) + 0.3) / 1.3, 0.0, 1.0);
   let through = pow(max(dot(-V, SUN), 0.0), 3.0) * 0.45 * part.x;
   let amb = mix(GNDAMB, SKYAMB, n.y * 0.5 + 0.5) * mix(0.35, 1.0, part.y);
-  var col = albedo * (SUNCOL * (wrap * 0.85 + through) * shadow + amb * 0.85);
+  let side = mix(0.5, 1.5, dot(n, normalize(vec3f(SUN.x, 0.62, SUN.z))) * 0.5 + 0.5);
+  let cool = mix(vec3f(1.0), vec3f(1.12, 1.22, 1.42), 1.0 - shadow);
+  var col = albedo * (SUNCOL * (wrap * 0.85 + through) * shadow + amb * side * cool);
   col = aerial(col, cam, wp);
   return vec4f(col, 2.0 + log(max(dist, 1.0)));
 }
@@ -180,19 +184,26 @@ function cypressGeometry() {
   return mergeGeometries(parts);
 }
 
-function palmGeometry() {
-  const r = rng(41), parts = [trunk(0.24, 0.17, 7.2, 0.5)], n = 22;
+/** A palm: a ball of arching fronds, upright in the middle, hanging and dry round the trunk. `old` gives a fuller, heavier crown. */
+function palmGeometry(seed, height, lean, old) {
+  const r = rng(seed), parts = [trunk(0.26, 0.19, height, lean)], n = old ? 46 : 34;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283 * 3 + r() * 0.4, lift = 0.95 - (i / n) * 1.5, len = 2.7 + r() * 0.5;
-    const g = new THREE.PlaneGeometry(1, 1, 6, 1), p = g.attributes.position, nn = g.attributes.normal;
+    const f0 = i / n, a = i * 2.39996 + (r() - 0.5) * 0.5, lift = 1.25 - f0 * (old ? 2.1 : 1.75) + (r() - 0.5) * 0.25, len = (2.5 + r() * 0.8) * (old ? 1.12 : 1) * (0.75 + 0.5 * Math.sin(Math.PI * (0.2 + f0 * 0.7)));
+    const bend = 0.55 + r() * 0.5, twist = (r() - 0.5) * 0.9, wide = 0.92 + r() * 0.3;
+    const g = new THREE.PlaneGeometry(1, 1, 5, 2), p = g.attributes.position, nn = g.attributes.normal, t = g.attributes.uv;
     for (let k = 0; k < p.count; k++) {
-      const f = p.getX(k) + 0.5, w = p.getY(k) * 1.25;
-      // out along the rib, rising then bending under its own weight
-      const out = f * len * Math.cos(lift * 0.6), y = 7.25 + Math.sin(lift) * f * len - f * f * len * 0.62;
-      p.setXYZ(k, 0.5 + Math.cos(a) * out - Math.sin(a) * w, y - Math.abs(w) * 0.35, Math.sin(a) * out + Math.cos(a) * w);
-      nn.setXYZ(k, Math.cos(a) * 0.35 * f, 0.93, Math.sin(a) * 0.35 * f);
+      const f = p.getX(k) + 0.5, w = p.getY(k) * wide;
+      // along the rib: out and up, then over under its own weight
+      const ang = lift - bend * 1.5 * f * f, out = f * len * Math.cos(lift - bend * 0.5 * f), y = f * len * Math.sin(ang * 0.75 + lift * 0.25);
+      // leaflets hang either side of the rib like a roof
+      const sag = Math.abs(w) * 0.62, across = w * Math.cos(twist * f), up = w * Math.sin(twist * f);
+      p.setXYZ(k, lean + Math.cos(a) * out - Math.sin(a) * across, height + 0.05 + y - sag + up, Math.sin(a) * out + Math.cos(a) * across);
+      const s = Math.sign(w) * 0.55, o = Math.sin(Math.max(-1.2, -ang)) * 0.5 + 0.25;
+      const v = new THREE.Vector3(Math.cos(a) * o - Math.sin(a) * s, 0.75, Math.sin(a) * o + Math.cos(a) * s).normalize();
+      nn.setXYZ(k, v.x, v.y, v.z);
+      t.setXY(k, f, w / wide + 0.5);
     }
-    parts.push(setPart(g, 1, 0.6 + 0.4 * Math.max(0, lift)));
+    parts.push(setPart(g, 1, clamp(0.3 + 0.55 * (1 - f0) + r() * 0.25)));
   }
   return mergeGeometries(parts);
 }
@@ -236,7 +247,7 @@ function instanced(geo, mat, places) {
 export function buildVegetation(deps, blocked) {
   const r = rng(404), k = config.plants;
   const steep = (x, z) => { const y = groundHeight(x, z); return Math.max(Math.abs(groundHeight(x + 2, z) - y), Math.abs(groundHeight(x, z + 2) - y)) / 2; };
-  const sow = (count, { box, accept, scale, sink = 0.15, limit = 0.9 }) => {
+  const sow = (count, { box, accept, scale, sink = 0.15, limit = 0.9, cling = 0 }) => {
     const out = [];
     for (let tries = 0; out.length < count && tries < count * 16; tries++) {
       const x = box[0] + r() * (box[1] - box[0]), z = box[2] + r() * (box[3] - box[2]);
@@ -245,9 +256,11 @@ export function buildVegetation(deps, blocked) {
       // the drawn ground is coarser than the true one: stand on the lowest of it
       const e = 2.2 + Math.max(0, d - 150) * 0.012;
       const y = Math.min(groundHeight(x, z), groundHeight(x + e, z), groundHeight(x - e, z), groundHeight(x, z + e), groundHeight(x, z - e));
-      if (y < 3 || steep(x, z) > limit) continue;
+      const fall = steep(x, z);
+      if (y < 3 && !cling || fall > limit || fall < cling) continue;
       const s = scale[0] + r() * r() * (scale[1] - scale[0]);
-      out.push([x, y - sink * s, z, s, r() * 6.283, 0.8 + r() * 0.4]);
+      // on a cliff a shrub hangs from where it is rooted, anywhere up the face
+      out.push([x, cling ? groundHeight(x, z) - r() * 1.5 : y - sink * s, z, s, r() * 6.283, 0.8 + r() * 0.4]);
     }
     return out;
   };
@@ -259,29 +272,44 @@ export function buildVegetation(deps, blocked) {
   const slope = [-560, 620, -760, -60];
   const thickets = [0, 1, 2].map((i) => sow(Math.round([5200, 3400, 2600][i] * k), { box: slope, accept: (x, z, d) => d > 70 && wildness(x, z) > 0.6 && fbm2(x * 0.016 + i * 17, z * 0.016 + i * 5, 4) > 0.49, scale: [0.6, 1.7], sink: 0.3, limit: 1.6 }));
   const cypresses = sow(Math.round(170 * k), { box: [-300, 380, -330, 100], accept: (x, z) => fbm2(x * 0.03 + 40, z * 0.03, 2) > 0.56, scale: [0.65, 1.25] });
-  const palms = [];
-  for (let x = 110; x < 332; x += 7.5 + r() * 2) {
-    const s = (shoreZ(x + 3) - shoreZ(x - 3)) / 6;
-    palms.push([x, QUAY + 1.6, shoreZ(x) - (41 + r() * 1.5) * Math.sqrt(1 + s * s), 0.85 + r() * 0.35, r() * 6.283]);
+  // palms along the front stand in twos and threes of different ages, with pines and oleander between them
+  const palms = [[], []];
+  const ashore = (x, d) => { const s = (shoreZ(x + 3) - shoreZ(x - 3)) / 6; return shoreZ(x) - d * Math.sqrt(1 + s * s); };
+  for (let x = 108; x < 334;) {
+    const some = 1 + ((r() * 3) | 0);
+    for (let i = 0; i < some; i++, x += 3.2 + r() * 3.6) palms[(r() * 2) | 0].push([x, QUAY + 1.5, ashore(x, 41 + r() * 3.4), 0.72 + r() * r() * 0.75, r() * 6.283, 0.8 + r() * 0.45]);
+    x += 4 + r() * 10;
   }
-  for (let x = -120; x < 92; x += 15 + r() * 9) palms.push([x, QUAY, 25.5 + r(), 0.9 + r() * 0.35, r() * 6.283]);
+  for (let x = -120; x < 92; x += 15 + r() * 9) palms[(r() * 2) | 0].push([x, QUAY, 25.5 + r(), 0.85 + r() * 0.35, r() * 6.283]);
+  // the slope and the point under the cloud bank: scrub and low oaks holding on between the rocks
+  const point = [-345, -70, -210, 158];
+  [0, 1].forEach((i) => thickets[i].push(...sow(Math.round([1500, 900][i] * k), { box: point, accept: (x, z, d) => d > 13 && wildness(x, z) > 0.5 && fbm2(x * 0.03 + i * 17, z * 0.03 + i * 5, 3) > 0.4, scale: [0.35, 1.25], sink: 0.3, limit: 1.7 })));
+  oaks[1].push(...sow(Math.round(650 * k), { box: point, accept: (x, z, d) => d > 18 && wildness(x, z) > 0.5 && fbm2(x * 0.024 + 2, z * 0.024, 3) > 0.46, scale: [0.4, 1.35], sink: 0.4, limit: 1.4 }));
+  [0, 1].forEach((i) => thickets[i].push(...sow(Math.round([1900, 1300][i] * k), { box: point, accept: (x, z) => groundHeight(x, z) > 7 && wildness(x, z) > 0.5 && fbm2(x * 0.05 + i * 11, z * 0.05 + i * 3, 3) > 0.43, scale: [0.22, 0.95], limit: 14, cling: 1.1 })));
+  // gardens and waste ground behind the beach: hedges, oleander, shrubs of all sizes growing into each other
+  const gardens = [0, 1, 2].map((i) => sow(Math.round([900, 800, 420][i] * k), { box: [100, 372, -190, 165], accept: (x, z, d) => d > 45 && d < 170 && fbm2(x * 0.045 + i * 9, z * 0.045 + 4, 3) > 0.42, scale: [0.35, 1.15], sink: 0.2, limit: 1.4 }));
+  gardens.forEach((g, i) => thickets[i].push(...g));
+  oaks[0].push(...sow(Math.round(420 * k), { box: [100, 372, -190, 165], accept: (x, z, d) => d > 47 && d < 190, scale: [0.45, 1.7] }));
+  bushes.push(...sow(Math.round(1500 * k), { box: [100, 372, -150, 165], accept: (x, z, d) => d > 44 && d < 130, scale: [0.6, 1.9], sink: 0.2, limit: 1.4 }));
 
   const shrub = leafTexture(5, { count: 620, length: 8, width: 3.6, colors: [[74, 88, 38], [98, 106, 48], [122, 116, 60], [58, 72, 34]] });
   const olive = leafTexture(11, { count: 800, length: 7, width: 2.8, colors: [[84, 94, 58], [104, 110, 72], [62, 74, 40], [52, 64, 34]] });
   const needle = leafTexture(9, { count: 1100, length: 9, width: 1.5, colors: [[50, 72, 32], [68, 90, 38], [88, 98, 44]] });
   const dark = leafTexture(13, { count: 900, length: 7, width: 2.2, colors: [[34, 54, 28], [46, 66, 32], [58, 70, 34]] });
+  const fronds = material(frondTexture(), deps, 0.02);
   const trees = [
     ...planted(oakGeometry(3), material(olive, deps, 0.018), oaks[0]),
     ...planted(oakGeometry(19), material(shrub, deps, 0.018), oaks[1]),
     ...planted(pineGeometry(), material(needle, deps, 0.012), pines),
     ...planted(cypressGeometry(), material(dark, deps, 0.014), cypresses),
-    ...planted(palmGeometry(), material(frondTexture(), deps, 0.03), palms),
+    ...planted(palmGeometry(41, 7.2, 0.5, false), fronds, palms[0]),
+    ...planted(palmGeometry(43, 5.4, -0.25, true), fronds, palms[1]),
   ];
   const broom = leafTexture(29, { count: 700, length: 7, width: 2.6, colors: [[132, 126, 46], [158, 142, 50], [104, 110, 44], [86, 96, 40]] });
   const scrub = [
     ...planted(bushGeometry(), material(shrub, deps, 0.03), bushes),
     ...[dark, shrub, broom].flatMap((leaves, i) => planted(thicketGeometry(), material(leaves, deps, 0.02), thickets[i], 240)),
   ];
-  console.log(`[plants] ${oaks.flat().length} oaks, ${pines.length} pines, ${cypresses.length} cypresses, ${palms.length} palms, ${bushes.length} shrubs, ${thickets.flat().length} thickets`);
+  console.log(`[plants] ${oaks.flat().length} oaks, ${pines.length} pines, ${cypresses.length} cypresses, ${palms.flat().length} palms, ${bushes.length} shrubs, ${thickets.flat().length} thickets`);
   return { casters: trees, all: [...trees, ...scrub] };
 }

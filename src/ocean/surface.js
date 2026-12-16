@@ -149,7 +149,7 @@ fn waterShade(wp: vec3f, base: vec2f, cam: vec3f,
   let through = exp(-vec3f(0.42, 0.15, 0.13) * (path + depth) * 0.9);
   let deepness = smoothstep(0.8, 5.0, depth);
   // deep water is a dark ink blue; only the last few metres by the sand go green
-  let scatter = mix(vec3f(0.005, 0.05, 0.055), vec3f(0.002, 0.0125, 0.032), max(deepness, silt));
+  let scatter = mix(vec3f(0.005, 0.05, 0.055), mix(vec3f(0.002, 0.0125, 0.032), vec3f(0.006, 0.031, 0.031), silt * (1.0 - smoothstep(7.0, 16.0, depth))), max(deepness, silt));
   var body = (bed * through * 0.55 + scatter * (1.0 - exp(-path * 0.22)) * 0.8) * down * 0.62;
 
   // sun coming through the thin tops of the waves
@@ -183,7 +183,10 @@ fn waterShade(wp: vec3f, base: vec2f, cam: vec3f,
   var foam = clamp((0.36 - f0) * 1.5, 0.0, 1.0) * smoothstep(30.0, 90.0, shore) * c.a + clamp((0.26 - f1) * 1.2, 0.0, 0.7) * smoothstep(0.45, 0.7, lace3) * c.a;
   let pulse = sin(shore * 0.55 + time * 1.15 + lace3 * 13.0);
   let surfW = 2.4 + 9.0 * smoothstep(0.35, 0.75, lace3);
-  let surf = clamp(1.1 - shore / (surfW * 0.8), 0.0, 1.0) + smoothstep(0.7, 0.98, pulse) * clamp(1.0 - shore / (surfW * 3.0), 0.0, 1.0) * 0.72;
+  // the breaking line itself is narrow; behind it the spent wave leaves nets of foam that thin out seaward
+  let edge1 = clamp(1.1 - shore / (surfW * 0.42), 0.0, 1.0);
+  let wash = clamp(1.0 - shore / (surfW * 1.7), 0.0, 1.0) * (0.3 + 0.36 * smoothstep(0.3, 0.7, wa.r));
+  let surf = max(edge1 * (0.62 + 0.4 * smoothstep(0.3, 0.65, wa.g)), wash) + smoothstep(0.72, 0.98, pulse) * clamp(1.0 - shore / (surfW * 3.0), 0.0, 1.0) * 0.6;
   foam += surf * smoothstep(0.3, 0.8, c.a) * smoothstep(-6.0, -1.0, shore) * (0.66 + 0.56 * lace3);
   foam += wakeFoam(wp.xz, wakeA) + wakeFoam(wp.xz, wakeB);
   foam = clamp(foam, 0.0, 1.15);

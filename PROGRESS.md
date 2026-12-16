@@ -3,9 +3,9 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Critic round 4 is running on `.shots/critic4/` (a new separate agent). Fix what it calls MAJOR, then the cheap MINOR points, log the round below,
-re-run `node tools/flight-check.mjs`, `node tools/check.mjs`, the bench, `node tools/ui-check.mjs`, then round 5 only if something major was left (5 rounds at most).
-When nothing major is left: RENDER-READY.md with 6 stills from the film path (`node tools/record.mjs --stills t1,t2,...`), then check for GO.txt every 60 s.
+Critic round 5 (the last one) is running on `.shots/critic5/` (a new separate agent). Fix what it calls MAJOR, then the cheap MINOR points, log the round below,
+re-run `node tools/flight-check.mjs`, `node tools/check.mjs`, the bench, `node tools/ui-check.mjs`, `node tools/lock-check.mjs`. There is no round 6.
+Then: RENDER-READY.md with 6 stills from the film path (`node tools/record.mjs --stills t1,t2,...`), then check for GO.txt every 60 s.
 After GO: `node tools/record.mjs` (about 55 min, 0.96 s per frame, 3,480 frames), stills, OG image, README (golden-line style), `pnpm build`, DONE.md, local commit. Never push.
 
 ## Declare
@@ -83,3 +83,15 @@ each lump shades the next, light passed on inside fades slowly into blue-grey, b
 7 grooves open and close. 9 and 11 softened. 14 cloud upscale is now filtered as the eye sees it, with a kernel that fades to zero: no steps left at 4x zoom. 15 crumbs cut. 16 cirrus halved. 17 horizon one line. 18 wind streaks break up the sun path.
 19 more haze past 700 m. 22 sand ends in ragged drifts. Under and ending shots reframed.
 After it: flight-check PASS (nearest wall 2 m, whale 9.8 m, nearest flyer 21.6 m), world-check nothing to fix, at most 14.6 ms a frame at 1080p, ui-check pass.
+
+### Round 4 (new separate agent, `.shots/critic4/`)
+Whale: shape, anatomy, skin and swimming all CONVINCING, nothing about it major. Clouds: no blocks, no banding.
+MAJOR: 1 the shaded headland is a smooth brown lump with a straight waterline (first and last shot). 2 the big near cloud has a smooth cream band along its edge, like an outer glow. 3 planting beside the beach like a video game:
+a row of equal palms with paper-cut leaves, separate trees on bare ground, plain box houses.
+MINOR: loose triangles of laundry at 14 s, a blank bright gable there, back like vinyl at 18 s, furry edge on the flukes, visor-like jaw from behind, even belly folds, thin trails at 11 s, dotted slopes, opaque foam strip, black harbour water,
+hard sun disc, wobbly tiles on the tower, steps along the back against the sky.
+Weak pictures: 07, 06, 01. Strong: 09, 04, 03.
+Fixes: 1 the open coast has buttresses, gullies the sea runs into, ledges and about 600 fallen blocks in the surf; light in the shade now has a direction (paler toward the bright west), cracks and beds read in it, shrubs cling to the cliffs.
+2 how deep light gets into the near clouds is broken up by the cloud's own lumps, so the rim is thin, crinkled and missing in places. 3 palms with arching, hanging fronds in two kinds and all sizes, in groups; hedges, oleander, shrubs and low oaks grow into
+one mass behind the beach; hotels with more windows and balconies. Sleeves and trouser legs hang from their garment. Gables carry an attic window, vents and mended plaster. The whale's own shadow is softer and no longer breaks up where the sun grazes
+(that was the vinyl and the furry edge). Lacy foam, bottle-green harbour, softer sun, fainter trails.

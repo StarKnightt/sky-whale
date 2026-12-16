@@ -6,7 +6,7 @@ import { U } from '../core/uniforms.js';
 import { clamp, smoothstep } from '../core/math.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
 import { heightLib } from './heights.js';
-import { groundHeight, inland, wildness, breakwaterDistance, openness } from './land.js';
+import { groundHeight, inland, wildness, breakwaterDistance, openness, cove, rockCoast } from './land.js';
 
 const CENTRE = { x: -20, z: -30 };
 /** even spacing near the middle, opening out to kilometres at the rim */
@@ -154,25 +154,33 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let eps = max(0.8, pix * 1.3);
   var h0 = 0.45;
   var bump3 = vec3f(0.0);
+  var relief = 1.0;
   let sunHere = sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
   if (steep > 0.03) {
     h0 = rockHeight(tilt * cell, pix, rk, rs);
-    // in the shade the blocks' facing makes no difference, so it is only worked out where the sun lands
+    // which way every block faces matters most where the sun lands
     if (sunHere > 0.02) {
       let hc = rockLow(tilt * cell, pix, rk, rs);
       bump3 = (vec3f(rockLow((tilt + vec3f(eps, 0.0, 0.0)) * cell, pix, rk, rs), rockLow((tilt + vec3f(0.0, eps, 0.0)) * cell, pix, rk, rs), rockLow((tilt + vec3f(0.0, 0.0, eps)) * cell, pix, rk, rs)) - hc) / eps * smoothstep(0.02, 0.2, sunHere);
     }
+    // in the shade a block shows by the sky it sees: paler toward the bright west, dark in clefts and under ledges
+    if (sunHere < 0.7 && pix < 0.5) {
+      let west = vec3f(-0.62 * 0.82 + 0.74 * 0.57, 0.74 * 0.82 + 0.62 * 0.57, 0.26);
+      let there = rockLow((tilt + west * (1.9 + pix * 2.0)) * cell, pix, rk, rs);
+      relief = clamp(1.0 + (rockLow(tilt * cell, pix, rk, rs) - there) * 13.0, 0.3, 2.3);
+      relief = mix(relief, 1.0, smoothstep(0.28, 0.5, pix));
+    }
   }
   // back out of the tilted frame
   let slope3 = vec3f(bump3.x * 0.82 - bump3.y * 0.57, bump3.x * 0.57 + bump3.y * 0.82, bump3.z);
-  let joint = smoothstep(0.4, 0.27, h0);
+  let joint = smoothstep(0.42, 0.29, h0);
   var rock = mix(vec3f(0.07, 0.065, 0.058), vec3f(0.17, 0.15, 0.125), smoothstep(0.3, 0.6, h0));
   rock = mix(rock, vec3f(0.17, 0.12, 0.078), smoothstep(0.52, 0.7, k1.a * 0.6 + fr.g * 0.4) * 0.4);
-  rock *= (1.0 - joint * 0.5) * (0.8 + 0.4 * c.a);
+  rock *= (1.0 - joint * 0.62) * (0.8 + 0.4 * c.a);
   // laid down in beds that run straight and slanting across the whole face, some harder and paler than others
   let lie = tilt.y + (k1.r - 0.5) * 3.0;
   let beds = smoothstep(0.36, 0.6, textureSample(nz, sr, vec2f(lie * 0.034, 0.31)).r);
-  rock *= mix(0.8, 1.2, mix(0.5, beds, smoothstep(0.35, 0.6, k1.b * 0.4 + a.r * 0.6)));
+  rock *= mix(0.62, 1.3, mix(0.5, beds, smoothstep(0.35, 0.6, k1.b * 0.4 + a.r * 0.6)));
   // scrub hangs on wherever there is a ledge
   let hold = smoothstep(0.5, 0.6, k1.g * 0.3 + fr.r * 0.3 + (n.y + slope3.y * 6.0) * 0.4);
   rock = mix(rock, bush * 1.3, hold * 0.85);
@@ -207,7 +215,10 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let wrap = clamp((dot(n, SUN) + 0.12 * cover) / (1.0 + 0.12 * cover), 0.0, 1.0);
   let open = skyView(hmap, sr, wp, vec3f(0.0));
   let amb = mix(GNDAMB, SKYAMB, n.y * 0.5 + 0.5) * (0.2 + 0.8 * open) + vec3f(0.05, 0.03, 0.016) * (1.0 - open);
-  var out = col * (SUNCOL * wrap * sunlit * 0.9 + amb * 0.86);
+  // light in the shade still has a direction: most of it comes from the bright side of the sky
+  let side = mix(0.5, 1.5, dot(n, normalize(vec3f(SUN.x, 0.62, SUN.z))) * 0.5 + 0.5) * mix(1.0, relief, steep);
+  let cool = mix(vec3f(1.0), vec3f(1.12, 1.22, 1.42), wild * (1.0 - sunHere));
+  var out = col * (SUNCOL * wrap * sunlit * 0.9 + amb * side * cool);
   // wet sand mirrors the sky at a low angle
   let F = pow(1.0 - max(dot(n, V), 0.0), 5.0);
   out += atmos(reflect(-V, vec3f(0.0, 1.0, 0.0)) * vec3f(1.0, 1.0, 1.0)) * F * wet * sandy * 0.7;
@@ -280,8 +291,8 @@ export function buildCoastMap() {
     for (let i = 0; i < N; i++) {
       const x = box.x + ((i + 0.5) / N) * box.z, z = box.y + ((j + 0.5) / N) * box.w;
       const d = inland(x, z);
-      const off = Math.min(-d, breakwaterDistance(x, z) - 7.5);
-      const rocky = clamp(smoothstep(-150, -176, x) + smoothstep(345, 400, x));
+      const off = Math.min(-d + cove(x, z) * rockCoast(x), breakwaterDistance(x, z) - 7.5);
+      const rocky = rockCoast(x);
       const k = (j * N + i) * 4;
       data[k] = half(d < 0 ? groundHeight(x, z) : Math.max(groundHeight(x, z), 0.2));
       data[k + 1] = half(off);

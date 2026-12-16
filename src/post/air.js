@@ -69,12 +69,12 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       inner -= (1.0 - d1.r) * mix(14.5, 12.0, low) + (1.0 - d2.r) * mix(7.0, 3.5, low) - 9.0;
       // no loose crumbs round the edge
       inner = min(inner, (v.r + 0.8) * 1.2);
-      if (t < 330.0 && inner > -3.0 && T > 0.2) {
+      if (t < 400.0 && inner > -3.0 && inner < 14.0 && T > 0.25) {
         let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
-        inner -= ((1.0 - d3.r) * 2.4 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
+        inner -= ((1.0 - d3.r) * 2.4 - 0.9) * (1.0 - smoothstep(240.0, 400.0, t)) * (1.0 - smoothstep(8.0, 14.0, inner));
       }
       // a firm skin up high, so every lump has an edge; looser vapour along the base
-      let dens = smoothstep(0.0, mix(2.6, 11.0, low), inner) * 0.97 + smoothstep(-3.0, 5.0, inner) * 0.015;
+      let dens = smoothstep(0.0, mix(1.8, 8.0, low), inner) * 0.97 + smoothstep(-3.0, 5.0, inner) * 0.015;
       if (dens > 0.003) {
         // the whale darkens the cloud it swims through
         var whaleLit = 1.0;
@@ -106,13 +106,15 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         let od = deepness * 2.6 + max(inner, 0.0) * 0.05 + shut * 1.6;
         let soak = deepness * 1.5 + v.g * 0.5 + shut * 0.6;
         let direct = exp(-od) * phase0 * 5.4;
-        let sun1 = (direct / (1.0 + direct * 0.16) + exp(-soak * 0.5) * phase1 * 1.75 + exp(-soak * 0.17) * mix(0.1, 0.34, phase1 * 2.0)) * whaleLit;
-        let relief = mix(1.55, 0.58, shut);
+        let sun1 = (direct / (1.0 + direct * 0.16) + exp(-soak * 0.5) * phase1 * 1.75 + exp(-soak * 0.17) * mix(0.1, 0.4, phase1 * 2.0)) * whaleLit;
+        let relief = mix(1.42, 0.86, shut);
         let open = exp(-v.b * 1.1);
         // shade is the colour of the sky: blue-grey above, going lilac low down where the lit town and sea warm it
-        let amb = (SKYAMB * vec3f(0.98, 0.98, 1.0) * (0.45 + 0.55 * open) * 0.66 + GNDAMB * vec3f(0.9, 0.92, 1.25) * 0.26 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.052, 0.046, 0.06)) * relief;
-        let crease = mix(0.6, 1.0, smoothstep(-0.5, 4.0, inner));
-        let lum = SUNCOL * sun1 * crease + amb;
+        let amb = (SKYAMB * vec3f(1.07, 0.98, 0.97) * (0.62 + 0.38 * open) * 0.72 + GNDAMB * vec3f(0.9, 0.92, 1.25) * 0.26 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.052, 0.046, 0.06)) * relief;
+        let crease = mix(0.72, 1.0, smoothstep(-0.5, 3.0, inner));
+        // low sun through a long way of air: gold where it lands, pink where it has wandered deeper in
+        let gold = mix(vec3f(1.12, 0.93, 0.66), vec3f(1.1, 0.84, 0.78), clamp(soak * 0.16, 0.0, 1.0));
+        let lum = SUNCOL * gold * sun1 * crease + amb;
         let stepT = exp(-dens * fine * mix(0.34, 0.12, low));
         let w = T * (1.0 - stepT);
         col += lum * w;

@@ -13,9 +13,10 @@ const IRON = [0.035, 0.032, 0.03];
 const WIRE = [0.2, 0.18, 0.15];
 const STONE = [0.46, 0.37, 0.26];
 
-/** Glass pane whose uv tells the shader where its bars go. */
+/** Glass pane whose uv tells the shader where its bars go, and which of ten rooms lies behind it. */
 function pane(m, x, y, z, w, h) {
-  m.plate(x, y, z, w, h, GLASS, MAT.glass).lastUVs([[-1, -100], [1, -100], [1, -99], [-1, -99]]);
+  const q = Math.sin(x * 12.9898 + y * 78.233 + w * 37.7 + h * 11.3) * 43758.5453, v = -100 - 4 * Math.floor((q - Math.floor(q)) * 10);
+  m.plate(x, y, z, w, h, GLASS, MAT.glass).lastUVs([[-1, v], [1, v], [1, v + 1], [-1, v + 1]]);
 }
 
 /** One leaf of a louvred shutter, its face on z + d / 2. */

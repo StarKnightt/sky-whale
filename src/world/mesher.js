@@ -218,15 +218,18 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
 
   if (m == 0) {
     // limewash laid on in uneven coats, SUN-bleached in places and grimy in others
-    col *= 0.8 + 0.34 * n1.r;
-    col = mix(col, col * vec3f(0.84, 0.74, 0.58), smoothstep(0.42, 0.72, n4.r) * (0.34 + age * 0.6));
+    col *= 0.88 + 0.2 * n1.r;
+    col = mix(col, col * vec3f(0.84, 0.75, 0.61), smoothstep(0.45, 0.66, n4.r * 0.7 + n2.a * 0.3) * (0.2 + age * 0.45));
     // trowel marks and old patches, so a bare wall is never one flat colour
     col *= 0.9 + 0.2 * smoothstep(0.3, 0.7, n2.a * 0.5 + n1.g * 0.5);
     col = mix(col, col * vec3f(0.8, 0.79, 0.76), smoothstep(0.6, 0.63, n1.a * 0.6 + n4.a * 0.4) * 0.5);
     col = mix(col, col * vec3f(0.7, 0.72, 0.74), smoothstep(0.55, 0.8, n1.a) * age * 0.55);
+    // the grain of the float, and pits where it has weathered
+    col *= 1.0 - (0.5 - leafN.r) * 0.24 * near;
+    col *= 1.0 - smoothstep(0.66, 0.74, leafN.a) * 0.22 * near;
     // rain runs down from the eaves
     let top = max(wear.y - uvv.y, 0.0);
-    let streak = smoothstep(0.48, 0.74, n3.r) * (exp(-top * 0.38) + 0.22);
+    let streak = smoothstep(0.5, 0.64, n3.r * 0.8 + n2.r * 0.2) * (exp(-top * 0.38) + 0.26);
     col *= 1.0 - clamp(streak, 0.0, 1.0) * (0.14 + 0.4 * age);
     // plaster fallen away to the stone underneath
     let low = smoothstep(2.4, 0.0, uvv.y);
@@ -245,8 +248,8 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     let damp = smoothstep(2.2, 0.0, uvv.y + (n2.r - 0.5) * 2.2);
     col *= mix(vec3f(1.0), vec3f(0.55, 0.54, 0.42), damp * (0.3 + 0.55 * age));
     // cracks
-    let crack = (1.0 - smoothstep(0.0, 0.05, n4.b)) * smoothstep(0.5, 0.68, n1.r);
-    col *= 1.0 - crack * (0.2 + 0.3 * age) * near;
+    let crack = (1.0 - smoothstep(0.0, 0.035, n4.b)) * smoothstep(0.44, 0.58, n1.r);
+    col *= 1.0 - crack * (0.34 + 0.34 * age) * near;
     n = normalize(n - (T * grain.x + B * grain.y) * (0.9 + peel * 2.0) * near);
     ao = 1.0 - exp(-top * 2.4) * 0.28;
   } else if (m == 1) {
@@ -377,16 +380,24 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     let sky = skyWithClouds(normalize(up), dome, ssky, 2.0).rgb;
     let F = 0.1 + 0.9 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
     // some rooms have a curtain drawn, some are dark
-    let pane = fract(sin(dot(floor(wp.xz * 0.9) + floor(wp.y * 0.7), vec2f(12.9898, 78.233))) * 43758.5453);
-    var inside = mix(tint, vec3f(0.32, 0.27, 0.19), step(0.7, pane));
+    var inside = tint;
+    var glassy = 1.0;
     if (uvv.y < -50.0) {
       // glazing bars: the uv of a window pane runs -1..1 across and 0..1 up
-      let q = vec2f(uvv.x, uvv.y + 100.0);
+      let room = floor((-uvv.y - 100.0) * 0.25 + 0.75);
+      let q = vec2f(uvv.x, uvv.y + 100.0 + 4.0 * room);
+      let gather = 0.72 + 0.28 * sin(q.x * 34.0 + sin(q.y * 5.0 + room) * 1.5);
+      let linen = mix(vec3f(0.36, 0.33, 0.27), vec3f(0.3, 0.24, 0.16), fract(room * 0.37)) * gather;
+      // drawn right across, held back to the sides, a half blind, or nothing but a dark room
+      var veil = 0.0;
+      if (room > 7.5) { veil = 1.0; } else if (room > 4.5) { veil = step(0.45 + 0.28 * (1.0 - q.y) * (1.0 - q.y), abs(q.x)); } else if (room > 3.5) { veil = step(0.5, q.y); }
+      inside = mix(tint * (0.5 + 0.9 * q.y), linen, veil * 0.85);
+      glassy = mix(1.0, 0.6, veil);
       let bar = max(step(abs(q.x), 0.07), step(abs(q.y - 0.62), 0.028));
       let edge = max(step(0.9, abs(q.x)), step(0.46, abs(q.y - 0.5)));
       if (max(bar, edge) > 0.5) { return vec4f(aerial(vec3f(0.46, 0.4, 0.3) * (SUNCOL * lit * shadow * 0.9 + amb * 0.8), cam, wp), 2.0 + log(max(dist, 1.0))); }
     }
-    out = inside * (amb * 0.55 + SUNCOL * lit * shadow * 0.22) + sky * F * 0.75;
+    out = inside * (amb * 0.55 + SUNCOL * lit * shadow * 0.22) + sky * F * 0.75 * glassy;
     out += SUNCOL * pow(max(dot(R, SUN), 0.0), 260.0) * shadow * 5.0;
     // the lamp itself, turning on as the SUN sinks
     if (m == 8) { out += vec3f(3.4, 2.2, 0.9) * 0.35; }

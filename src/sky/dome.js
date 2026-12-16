@@ -67,7 +67,7 @@ fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: te
       // lumps shade the clefts below them
       let shut = clamp(cumulus(q + vec3f(0.0, 0.07, 0.0) - d * 0.03, shape, det, s, 1.0) * 0.5 + cumulus(q + vec3f(0.0, 0.2, 0.0) - d * 0.07, shape, det, s, 0.0) * 0.6, 0.0, 1.0);
       let amb = mix(vec3f(0.33, 0.275, 0.285), vec3f(0.4, 0.42, 0.52), hf) * (0.5 + 0.5 * hf) * mix(1.5, 0.62, shut);
-      let lum = SUNCOL * sun1 + amb * 0.95;
+      let lum = SUNCOL * vec3f(1.1, 0.93, 0.7) * sun1 + amb * 0.95;
       let stepT = exp(-dens * stepIn * 24.0);
       let w = T * (1.0 - stepT);
       col += lum * w;

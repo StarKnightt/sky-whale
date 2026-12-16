@@ -200,6 +200,10 @@ def fluke_trail(u):
     lobe = 0.24 * np.power(np.sin(clamp(u * 1.12) * np.pi), 0.75) * (1 - 0.35 * u)
     return -0.9925 - H * (lobe + 0.36 * np.power(u, 2.4)) + H * 0.026 * r * smoothstep(0.03, 0.12, u)
 
+def fluke_edge(u):
+    """The rear edge as built: never too narrow a blade, and a notch in the middle between two rounded lobes."""
+    return np.minimum(fluke_trail(u), fluke_lead(u) - H * 0.66 * (1 - u) - H * 0.2) + H * 0.31 * gauss(u / 0.055)
+
 def fluke_bow(u, c, chord):
     return H * (0.07 * np.sin(u * np.pi * 0.8) - 0.13 * u ** 3) - chord * 0.07 * np.sin(c * np.pi) * u
 
@@ -208,7 +212,7 @@ def fluke_point(u, c, up):
     # firm blunt tips: the edges close over the last tenth instead of running out to a thread
     tip = np.sqrt(clamp(1 - np.power(clamp((u - 0.87) / 0.13), 2.4)))
     lead = fluke_lead(u)
-    trail = np.minimum(fluke_trail(u), lead - H * 0.66 * (1 - u) - H * 0.2)
+    trail = fluke_edge(u)
     mid = lerp(lead, trail, 0.6)
     lead, trail = mid + (lead - mid) * tip, mid + (trail - mid) * tip
     chord = lead - trail
@@ -365,7 +369,7 @@ def relax(p, e, steps, weight=1.0):
 # from the lip, half metres from the eye; _MIX how much it is limb, shoulder crease, open sky, part / 4 (0 skin, 3 barnacle, 4 eye)
 def pleat(s, f):
     """Throat grooves: [groove coordinate, strength]. The outermost follows the lip and dips under the flipper."""
-    edge = np.where(s < 0.2, lerp(1.28, 1.5, smoothstep(0.02, 0.16, s)), np.where(s < 0.34, lerp(1.5, 1.02, smoothstep(0.205, 0.285, s)), lerp(1.02, 0.6, smoothstep(0.34, 0.57, s))))
+    edge = np.where(s < 0.15, lerp(1.28, 1.46, smoothstep(0.02, 0.14, s)), np.where(s < 0.34, lerp(1.46, 1.02, smoothstep(0.15, 0.325, s)), lerp(1.02, 0.6, smoothstep(0.34, 0.57, s))))
     q = f / edge
     along = smoothstep(0.012, 0.045, s) * (1 - smoothstep(0.5, 0.585, s + 0.03 * (1 - q)))
     return q * 12.5 + 0.5, along * (1 - smoothstep(0.96, 1.06, q))
@@ -392,7 +396,7 @@ def limb_fields(p, fin_bvh):
     # flukes
     u = np.abs(p[:, 2]) / (H * L)
     tail = (p[:, 0] < -0.915 * L)
-    fl, ft = fluke_lead(clamp(u)), np.minimum(fluke_trail(clamp(u)), fluke_lead(clamp(u)) - H * 0.66 * (1 - clamp(u)) - H * 0.2)
+    fl, ft = fluke_lead(clamp(u)), fluke_edge(clamp(u))
     cf = clamp((fl - p[:, 0] / L) / np.maximum(fl - ft, 1e-4))
     wf = smoothstep(0.05, 0.16, u) * tail
     ff = clamp((p[:, 1] / L - fluke_bow(clamp(u), cf, fl - ft)) / 0.0025, -1, 1)
@@ -452,7 +456,7 @@ def sculpt(p, n, limb):
     # lips: the lower one stands out and up over a deep crease
     my = mouth_at(s)
     m = (y - my) * lerp(1, 0.62, smoothstep(0.17, 0.2, s))
-    lips = smoothstep(0.002, 0.02, s) * (1 - smoothstep(0.2, 0.212, s)) * smoothstep(0.3, 0.6, side + (1 - smoothstep(0, 0.03, s)))
+    lips = smoothstep(0.002, 0.02, s) * (1 - smoothstep(0.165, 0.215, s)) * smoothstep(0.3, 0.6, side + (1 - smoothstep(0, 0.03, s)))
     d += lips * (-0.0054 * gauss(m / 0.0034) + 0.0046 * gauss((m + 0.0072) / 0.005) - 0.0012 * smoothstep(0, 0.006, m) * (1 - smoothstep(0.01, 0.034, m)))
     mouth = np.where(lips > 0.05, np.minimum(np.abs(m) * L, 9), 9)
     # knobs, one hair to each

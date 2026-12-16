@@ -83,7 +83,8 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let dry = smoothstep(0.43, 0.36, patchB) * (1.0 - oak) * (1.0 - back * 0.6);
   let fr = mix(textureSample(nz, sr, wp.xz * 0.093 + vec2f(0.2, 0.6)), textureSample(nz, sr, sideUV * 0.093 + vec2f(0.2, 0.6)), tall);
   // every bush and tree stands for itself: a round crown, lit on the sun's side, with its shadow on the ground behind
-  let seen = wild * smoothstep(18.0, 70.0, dist);
+  let onSand = smoothstep(107.0, 111.0, wp.x) * (1.0 - smoothstep(334.0, 342.0, wp.x)) * (1.0 - smoothstep(32.0, 34.0, d));
+  let seen = wild * smoothstep(18.0, 70.0, dist) * (1.0 - onSand);
   let steepish = smoothstep(0.62, 0.4, n.y);
   let wish = clamp(oak * 1.1 + broom * 0.42 + (1.0 - dry) * 0.42 - steepish * 0.5 + (p2.r * 0.6 + a.r * 0.4 - 0.5) * 2.2, 0.0, 1.0);
   // no two crowns are the same round shape
@@ -148,13 +149,15 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let high = max(smoothstep(330.0, 800.0, d), smoothstep(90.0, 170.0, wp.y));
   // bare only where it is too steep to grow, broken up so that it comes in crags and never as a band
   let lean = n.y + (k1.r - 0.5) * 0.7 + (fr.r - 0.5) * 0.3 + (a.r - 0.5) * 0.5 + (far1.r - 0.46) * 1.2;
-  let steep = smoothstep(mix(0.72, 0.5, high), mix(0.52, 0.24, high), lean) * smoothstep(0.1, 0.5, wild);
+  var steep = smoothstep(mix(0.72, 0.5, high), mix(0.52, 0.24, high), lean) * smoothstep(0.1, 0.5, wild);
   // blocks split along joints, read straight out of a solid, so no face of the mountain is ever stretched
   let cell = vec3f(1.0, 1.7, 1.0);
   let eps = max(0.8, pix * 1.3);
   var h0 = 0.45;
   var bump3 = vec3f(0.0);
-  var relief = 1.0;
+  var facet = vec3f(0.0);
+  var crack = 0.0;
+  var tone = 1.0;
   let sunHere = sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
   if (steep > 0.03) {
     h0 = rockHeight(tilt * cell, pix, rk, rs);
@@ -163,12 +166,26 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
       let hc = rockLow(tilt * cell, pix, rk, rs);
       bump3 = (vec3f(rockLow((tilt + vec3f(eps, 0.0, 0.0)) * cell, pix, rk, rs), rockLow((tilt + vec3f(0.0, eps, 0.0)) * cell, pix, rk, rs), rockLow((tilt + vec3f(0.0, 0.0, eps)) * cell, pix, rk, rs)) - hc) / eps * smoothstep(0.02, 0.2, sunHere);
     }
-    // in the shade a block shows by the sky it sees: paler toward the bright west, dark in clefts and under ledges
-    if (sunHere < 0.7 && pix < 0.5) {
-      let west = vec3f(-0.62 * 0.82 + 0.74 * 0.57, 0.74 * 0.82 + 0.62 * 0.57, 0.26);
-      let there = rockLow((tilt + west * (1.9 + pix * 2.0)) * cell, pix, rk, rs);
-      relief = clamp(1.0 + (rockLow(tilt * cell, pix, rk, rs) - there) * 13.0, 0.3, 2.3);
-      relief = mix(relief, 1.0, smoothstep(0.28, 0.5, pix));
+    // the face is split into blocks, big ones and within them small ones: each leans its own way and has its own grey,
+    // with an open joint between it and the next
+    if (pix < 0.8 && steep > 0.05) {
+      let q1 = tilt + (rough3 * 0.9 + vec3f(b.r - 0.5, b.a - 0.5, b.g - 0.5) * 2.0);
+      let b1 = blocks(q1 / (vec3f(7.5, 3.6, 7.5) * mix(0.8, 1.5, smoothstep(0.35, 0.65, a.r))));
+      let w1 = max(0.035, pix * 0.2);
+      let k1c = (1.0 - smoothstep(0.22, 0.8, pix)) * mix(1.0, 0.45, smoothstep(0.3, 0.7, b.a));
+      crack = (1.0 - smoothstep(w1 * 0.4, w1 * 1.7, b1.w)) * k1c;
+      facet = b1.xyz * 1.15 * k1c;
+      tone = 1.0 + (fract(b1.x * 7.3 + b1.z * 3.1) - 0.5) * 0.5 * k1c;
+      if (pix < 0.34) {
+        let b2 = blocks((q1 + rough3 * 0.5) / vec3f(2.6, 1.5, 2.6) + 31.0);
+        let w2 = max(0.05, pix * 0.55);
+        let k2c = 1.0 - smoothstep(0.14, 0.34, pix);
+        crack = max(crack, (1.0 - smoothstep(w2 * 0.4, w2 * 1.6, b2.w)) * 0.7 * k2c);
+        facet += b2.xyz * 0.7 * k2c;
+        tone *= 1.0 + (fract(b2.y * 5.7 + b2.z * 9.1) - 0.5) * 0.36 * k2c;
+      }
+      // it ends at a joint, not in a blur
+      steep = mix(steep, smoothstep(0.32, 0.52, steep + (tone - 1.0) * 0.5), k1c);
     }
   }
   // back out of the tilted frame
@@ -176,7 +193,7 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let joint = smoothstep(0.42, 0.29, h0);
   var rock = mix(vec3f(0.07, 0.065, 0.058), vec3f(0.17, 0.15, 0.125), smoothstep(0.3, 0.6, h0));
   rock = mix(rock, vec3f(0.17, 0.12, 0.078), smoothstep(0.52, 0.7, k1.a * 0.6 + fr.g * 0.4) * 0.4);
-  rock *= (1.0 - joint * 0.62) * (0.8 + 0.4 * c.a);
+  rock *= (1.0 - joint * 0.45) * (0.8 + 0.4 * c.a) * tone * (1.0 - crack * 0.72);
   // laid down in beds that run straight and slanting across the whole face, some harder and paler than others
   let lie = tilt.y + (k1.r - 0.5) * 3.0;
   let beds = smoothstep(0.36, 0.6, textureSample(nz, sr, vec2f(lie * 0.034, 0.31)).r);
@@ -206,17 +223,18 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   n = normalize(n - (t1 * bump.x + t2 * bump.y) * (1.0 - sandy * 0.75));
   // every block of rock faces its own way
   n = normalize(n - (slope3 - n * dot(slope3, n)) * 9.0 * steep * (1.0 - hold * 0.6));
+  n = normalize(n + (facet - n * dot(facet, n)) * steep * (1.0 - hold * 0.7));
   // and every crown is round
   let round1 = isBig * big.xyz + isSmall * small1.xyz * 0.85;
   let bulge = clamp(dot(round1, round1), 0.0, 0.9);
   n = normalize(mix(n, normalize(nrm), clamp(isBig + isSmall, 0.0, 1.0)) * sqrt(1.0 - bulge) + round1 + (vec3f(c.r, c.a, fr.r) - 0.5) * 0.7 * (isBig + isSmall));
 
-  let sunlit = (1.0 - joint * steep * 0.5) * sunHere;
+  let sunlit = (1.0 - max(joint * 0.5, crack * 0.6) * steep) * sunHere;
   let wrap = clamp((dot(n, SUN) + 0.12 * cover) / (1.0 + 0.12 * cover), 0.0, 1.0);
   let open = skyView(hmap, sr, wp, vec3f(0.0));
   let amb = mix(GNDAMB, SKYAMB, n.y * 0.5 + 0.5) * (0.2 + 0.8 * open) + vec3f(0.05, 0.03, 0.016) * (1.0 - open);
   // light in the shade still has a direction: most of it comes from the bright side of the sky
-  let side = mix(0.5, 1.5, dot(n, normalize(vec3f(SUN.x, 0.62, SUN.z))) * 0.5 + 0.5) * mix(1.0, relief, steep);
+  let side = mix(0.36, 1.6, dot(n, normalize(vec3f(SUN.x, 0.62, SUN.z))) * 0.5 + 0.5);
   let cool = mix(vec3f(1.0), vec3f(1.12, 1.22, 1.42), wild * (1.0 - sunHere));
   var out = col * (SUNCOL * wrap * sunlit * 0.9 + amb * side * cool);
   // wet sand mirrors the sky at a low angle
@@ -237,6 +255,20 @@ fn rockLow(q: vec3f, pix: f32, rk: texture_3d<f32>, rs: sampler) -> f32 {
   let k = 1.0 - smoothstep(0.8, 1.6, pix);
   if (k > 0.0) { h = mix(h, textureSampleLevel(rk, rs, q.zxy * 0.0171 + vec3f(0.3, 0.7, 0.1), 0.0).g, 0.4 * k); }
   return h;
+}
+// A solid broken into blocks: which way this one leans (-0.5..0.5 each way), and how far it is to the nearest joint.
+fn blocks(p: vec3f) -> vec4f {
+  let i = floor(p - 0.5);
+  var f1 = 9.0;
+  var f2 = 9.0;
+  var own = vec3f(0.0);
+  for (var k = 0; k < 8; k++) {
+    let c = i + vec3f(f32(k & 1), f32((k >> 1) & 1), f32((k >> 2) & 1));
+    let v = p - (c + 0.16 + 0.68 * cell3(c + 11.5));
+    let d = dot(v, v);
+    if (d < f1) { f2 = f1; f1 = d; own = c; } else if (d < f2) { f2 = d; }
+  }
+  return vec4f(cell3(own + 5.5) - 0.5, sqrt(f2) - sqrt(f1));
 }
 fn cell3(p: vec3f) -> vec3f {
   var q = fract(p * vec3f(0.1031, 0.1030, 0.0973));

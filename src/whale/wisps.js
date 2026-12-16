@@ -110,11 +110,11 @@ export class Wisps {
         across.copy(view).cross(along).normalize();
         // heavy with cloud at the start of every lap and again as it dives, next to nothing in between
         const tl = ((when % LAP) + LAP) % LAP;
-        const wet = Math.max(1 - smoothstep(1, 6.5, tl), smoothstep(LAP - 5, LAP, tl), 0.75 * smoothstep(43, 50, tl) * (1 - smoothstep(62, 70, tl)));
-        const half = (0.08 + (0.3 + 0.5 * wet) * Math.pow(age, 0.8)) * (0.6 + 0.9 * noise2(when * 2.1 + s * 3.1, 4.4)) * (0.6 + 0.4 * src.w);
-        // it comes off in breaths, not in a line: some beats leave a curl of mist behind, most leave nothing
-        const breath = smoothstep(0.45, 0.8, noise2(when * 1.15 + s * 5.3, 9.1)), short = Math.max(0, 1 - age);
-        const strength = (1.2 * wet * src.w * (0.35 + 0.65 * breath) * Math.pow(1 - f, 1.5) + 0.12 * src.clear * breath * short * short) * smoothstep(0, 0.06, age);
+        const wet = Math.max(1 - smoothstep(1, 6.5, tl), smoothstep(LAP - 5, LAP, tl), 0.7 * smoothstep(47.5, 53, tl) * (1 - smoothstep(62, 70, tl)));
+        const half = (0.1 + (0.35 + 0.85 * wet) * Math.pow(age, 0.8)) * (0.6 + 0.9 * noise2(when * 2.1 + s * 3.1, 4.4)) * (0.6 + 0.4 * src.w);
+        // away from the cloud there is only now and then a short curl, and it never lets go of the tip it comes from
+        const curl = src.clear * smoothstep(0.5, 0.8, noise2(t * 0.42 + s * 5.3, 9.1)) * Math.max(0, 1 - age / 0.7) ** 2;
+        const strength = (1.1 * wet * src.w * Math.pow(1 - f, 2.4) + 0.06 * curl) * smoothstep(0, 0.06, age);
         const o = (s * N + i) * 2;
         for (let e = 0; e < 2; e++) {
           const v = e * 2 - 1, at = o + e;

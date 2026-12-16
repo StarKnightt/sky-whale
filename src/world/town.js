@@ -105,8 +105,8 @@ export function buildTown(blocks, rand) {
       const top = house(blocks.at(cx, z), rand, {
         x: cx, y, z, rot: rowTilt(cx, k + 0.5) + (rand() - 0.5) * 0.05, w, d, floors: tall,
         wall: tone(pick(rand, WALLS), (0.82 + rand() * 0.26) * (low ? 0.74 : 1)), roof: pick(rand, ROOFS),
-        bury: square ? 4 : 2, sides: [!lastGap, !gapRight], shop: k === 0 || square || rand() < 0.25, detail, spots,
-        quiet: filmDistance(cx, y + tall * 3.1 + 3, z) < 17, rich: filmDistance(cx, y + tall * 2, z) < 22,
+        bury: square ? 4 : 2, sides: [low || !lastGap, low || !gapRight], shop: k === 0 || square || rand() < 0.25, detail, spots,
+        style: low ? 'hip' : undefined, quiet: filmDistance(cx, y + tall * 3.1 + 3, z) < 17, rich: filmDistance(cx, y + tall * 2, z) < 22,
       });
       take(cx, z, Math.max(w, d) * 0.6);
       roofs.push({ x: cx, y: y + top, z, w, d });
@@ -273,8 +273,9 @@ function church(m, rand) {
   m.box(0, T + 5.2, 0, S + 0.7, 0.55, S + 0.7, trim, MAT.stone, { bottom: true });
   m.lathe(0, 0, [[2.9, T + 5.7], [2.7, T + 7.6], [2.9, T + 7.8]], 8, cream, MAT.plaster);
   m.lathe(0, 0, [[3.0, T + 7.8], [2.5, T + 9.2], [1.3, T + 10.8], [0.3, T + 12], [0.05, T + 12.3]], 8, roof, MAT.tile);
-  m.rod([0, T + 12.1, 0], [0, T + 14.2, 0], 0.12, [0.35, 0.27, 0.1], MAT.metal);
-  m.rod([-0.55, T + 13.5, 0], [0.55, T + 13.5, 0], 0.12, [0.35, 0.27, 0.1], MAT.metal);
+  m.lathe(0, 0, [[0.05, T + 12.15], [0.2, T + 12.35], [0.2, T + 12.5], [0.04, T + 12.7]], 8, [0.35, 0.27, 0.1], MAT.metal);
+  m.rod([0, T + 12.1, 0], [0, T + 14.2, 0], 0.1, [0.35, 0.27, 0.1], MAT.metal);
+  m.rod([-0.2, T + 13.5, -0.5], [0.2, T + 13.5, 0.5], 0.1, [0.35, 0.27, 0.1], MAT.metal);
   m.pop();
   m.setWear(0.3, 8);
 }

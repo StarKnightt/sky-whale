@@ -3,10 +3,9 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Critic round 5 (the last one) is running on `.shots/critic5/` (a new separate agent). Fix what it calls MAJOR, then the cheap MINOR points, log the round below,
-re-run `node tools/flight-check.mjs`, `node tools/check.mjs`, the bench, `node tools/ui-check.mjs`, `node tools/lock-check.mjs`. There is no round 6.
-Then: RENDER-READY.md with 6 stills from the film path (`node tools/record.mjs --stills t1,t2,...`), then check for GO.txt every 60 s.
-After GO: `node tools/record.mjs` (about 55 min, 0.96 s per frame, 3,480 frames), stills, OG image, README (golden-line style), `pnpm build`, DONE.md, local commit. Never push.
+Everything is built, all five critic rounds are done, `RENDER-READY.md` is written. WAITING for `F:\sky-whale\GO.txt` (look every 60 s). Do NOT start the film render before that file exists.
+After GO: 1 `node tools/record.mjs` (about 1 hour, 0.95-1.04 s per frame, 3,480 frames; run it again if it is cut off, finished 10 s pieces are kept). 2 four or five stills, the reel `media/reel.webp`, the OG image, a fresh `src/ui/poster.jpg` (it still shows the old whale).
+3 README.md from `.shots/README-draft.md` (fill PERFORMANCE_TABLE, WEAK_LIST and CREDITS_TABLE; counts from `node .shots/log.mjs`). 4 `pnpm build` for the root index.html, check the `.github` pages setup. 5 DONE.md (whale made in Blender). 6 local commit. Never push, never create the repo.
 
 ## Declare
 - WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 40 m long, swimming through the air over it.
@@ -95,3 +94,17 @@ Fixes: 1 the open coast has buttresses, gullies the sea runs into, ledges and ab
 2 how deep light gets into the near clouds is broken up by the cloud's own lumps, so the rim is thin, crinkled and missing in places. 3 palms with arching, hanging fronds in two kinds and all sizes, in groups; hedges, oleander, shrubs and low oaks grow into
 one mass behind the beach; hotels with more windows and balconies. Sleeves and trouser legs hang from their garment. Gables carry an attic window, vents and mended plaster. The whale's own shadow is softer and no longer breaks up where the sun grazes
 (that was the vinyl and the furry edge). Lacy foam, bottle-green harbour, softer sun, fainter trails.
+
+### Round 5, the last (new separate agent, `.shots/critic5/`)
+Whale: shape, anatomy, skin and swimming all CONVINCING. Clouds: no blocks, no steps, no banding.
+MAJOR: 1 the headland's rock in the shade is soft grey smears, where the photos show hard cracks and layers. 2 the near clouds look like smoke or cotton wool: brown-black hollows beside pale lavender, soft focus.
+3 the street houses: a nearly blank gable with a flat tan window, plaster like smeared marble on the near wall.
+MINOR: dark scraps all over the sand, vapour trails that hang loose of the fins, the middle of the fluke ends in a point, throat grooves zigzag behind the jaw, hard-edged patches on the back at 18 s, plain grey fluke top with a black rim, boxy dorsal fin,
+loose cloud scraps at the start, wobbly tiles and an edge-on cross on the tower, flecks in the harbour, dotted bright outline on the whale, saw-tooth far peaks, dotted bushes.
+Weakest: 06 (street), 14 (ending), 07 (beach). Strongest: 09, 04, 08.
+Fixes: 1 rock is split into blocks at two sizes, each with its own lean and its own grey, with open joints between them. 2 even, slightly warm shade instead of brown hollows, a crisper edge, fine lumps carried further out.
+3 the low street houses have tiled hipped roofs and side windows; panes show a curtain, a blind or a dark room; plaster has grain, pits, rain streaks and cracks instead of soft clouds.
+Minor ones fixed: nothing grows on the sand, trails stay on the fin tips, a real notch in the fluke (Blender script, rebuilt), smooth throat grooves, the patches on the back (a cloud mirrored too sharply in the skin), the cross turned to the camera.
+NOT fixed: fluke top and dorsal fin, cloud scraps, tower tiles, harbour flecks, whale outline, far peaks, dotted bushes. No separate critic has seen this last set of fixes: five rounds was the limit.
+Last touch after looking at the contact sheet: the sunny side of the clouds is gold and pink like the photos (they were nearly white).
+After it, on the final build: flight-check PASS (nearest wall 2 m, whale 9.8 m, nearest flyer 21.6 m), world-check nothing to fix (27 photos), at most 13.9 ms a frame at 1080p (t=4), ui-check and lock-check pass.

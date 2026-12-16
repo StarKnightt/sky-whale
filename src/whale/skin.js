@@ -329,8 +329,8 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   let NoV = max(dot(n, V), 0.02);
   // where the low sun only grazes the skin the shadow would break into combed patches: there it is looked up further out
   let graze = 1.0 - clamp(dot(smooth1, SUN), 0.0, 1.0);
-  var shadow = whaleSelf(wp + smooth1 * (0.35 + 1.1 * graze * graze), wmat, wmap, sh, 0.0005 + 0.0035 * graze * graze, 0.0032 + 0.02 * graze * graze) * cloudSun(wp + smooth1 * 2.0, vol, sv);
-  shadow = mix(shadow, shadow * 0.35 + 0.65 * cloudSun(wp + smooth1 * 2.0, vol, sv), smoothstep(0.72, 0.95, graze));
+  var shadow = whaleSelf(wp + smooth1 * (0.35 + 1.7 * graze * graze), wmat, wmap, sh, 0.0005 + 0.0055 * graze * graze, 0.0032 + 0.046 * graze * graze * graze) * cloudSun(wp + smooth1 * 2.0, vol, sv);
+  shadow = mix(shadow, shadow * 0.35 + 0.65 * cloudSun(wp + smooth1 * 2.0, vol, sv), smoothstep(0.6, 0.9, graze));
   let NoL = dot(n, SUN);
   // a body this round and this soft has no hard line between its lit and its dark side
   let bend = clamp((dot(smooth1, SUN) + 0.2) / 1.2, 0.0, 1.0);
@@ -365,13 +365,14 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, blend: vec4f, 
   let Fh = 0.025 + 0.975 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   let spec = (D * 0.86 + D2 * 0.14) * Fh / (4.0 * max(NoV * 0.8 + 0.2, 0.1));
   out += SUNCOL * min(spec, 8.0) * lit * shadow * cavity;
-  var R = reflect(-V, n);
+  // skin is damp, not polished: what it mirrors is broad and soft
+  var R = reflect(-V, normalize(mix(n, smooth1, 0.6)));
   // fine relief must not flash like a rim of its own: the sheen follows the body's larger form
   let NoF = max(NoV, dot(smooth1, V) * 0.8);
   let F = (0.025 + 0.975 * pow(1.0 - clamp(NoF, 0.02, 1.0), 5.0) * (1.0 - rough * 0.55)) * cavity;
   if (part == 4) { amb *= 0.35; }
   var env = mix(GNDAMB * 0.5, SKYAMB, smoothstep(-0.25, 0.1, R.y));
-  if (R.y > 0.0) { env = mix(env, skyWithClouds(R, dome, ssky, 2.0 + rough * 6.0).rgb, smoothstep(0.0, 0.12, R.y)); }
+  if (R.y > -0.05) { env = mix(env, skyWithClouds(R, dome, ssky, 4.6 + rough * 5.0).rgb, smoothstep(-0.05, 0.3, R.y)); }
   env = mix(env, SUNCOL * (0.08 + 0.2 * exp(-cv.g * 0.35)) + SKYAMB * 0.3, cloudy * 0.8);
   out += env * F * select(0.9, 0.3, part == 4);
 

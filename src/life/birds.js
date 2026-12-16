@@ -177,7 +177,7 @@ export function buildBirds(working) {
       return out.set(lerp(sx, TOWER.x + Math.cos(a) * R + ox, k), lerp(sy, level - 2 + (rise + lift + Math.sin(u * 0.9 + w) * 3) * open, k), lerp(sz, TOWER.z + Math.sin(a) * R + oz, k));
     };
     add([0, -5, 7].map(burst), {
-      size: 0.62, beats: 17 + r() * 4, glide: 0.35, dark: r() < 0.14 ? 0.15 : 0.8 + r() * 0.2, name: 'pigeon',
+      size: 0.62, beats: 17 + r() * 4, glide: 0.35, dark: r() < 0.14 ? 0.12 : 0.26 + r() * 0.3, name: 'pigeon',
       wings: (t) => { const [u, home] = clock(t); return u > 0 && home > 0 ? 1 : 0; },
     });
   }

@@ -49,13 +49,13 @@ const rollAt = (t) => {
   const d = travel(t);
   let sum = 0;
   for (let i = -2; i <= 2; i++) sum += curl(d + i * 9 - 10);
-  return clamp((sum / 5) * 17, -0.42, 0.42) + 0.055 * Math.sin(t * 0.43 + 1) + 0.03 * Math.sin(t * 0.97);
+  return clamp((sum / 5) * 17, -0.42, 0.42) + 0.1 * Math.sin(t * 0.43 + 1) + 0.04 * Math.sin(t * 0.97);
 };
 
 /** Height of the travelling wave at share s of the body. */
 function wave(s, t) {
   const p = beat(t), e = effort(t);
-  const amp = (0.011 * Math.exp(-s * 5) + 0.004 + 0.094 * Math.pow(Math.max(0, s - 0.12) / 0.88, 2.2)) * LENGTH;
+  const amp = (0.016 * Math.exp(-s * 5) + 0.005 + 0.094 * Math.pow(Math.max(0, s - 0.12) / 0.88, 2.2)) * LENGTH;
   return amp * e * Math.sin(p - s * 3.5);
 }
 
@@ -112,9 +112,9 @@ export function poseAt(t, out = null) {
     const idle = (noise2(t * 0.21 + k * 17.3, 3.1) - 0.5) * 2, slow = (noise2(t * 0.11 + k * 9.1, 7.7) - 0.5) * 2;
     const steer = roll * side;
     const fin = pose.fins[k];
-    fin.droop = 0.52 + 0.1 * bob + 0.2 * slow - steer * 0.55;
-    fin.sweep = 0.5 + 0.14 * idle + steer * 0.35 + 0.1 * Math.sin(t * 0.37 + k * 2);
-    fin.pitch = 0.05 + 0.1 * bob + 0.14 * slow;
+    fin.droop = 0.52 + 0.16 * bob + 0.26 * slow - steer * 0.55;
+    fin.sweep = 0.48 + 0.2 * idle + steer * 0.35 + 0.1 * Math.sin(t * 0.37 + k * 2);
+    fin.pitch = 0.05 + 0.15 * bob + 0.18 * slow;
     fin.flex = 0.2 - 0.17 * Math.sin(beat(t) - 1.7) + 0.06 * idle;
     fin.side = side;
   }

@@ -69,10 +69,12 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
         inner -= ((1.0 - d3.r) * 2.6 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
       }
+      // how far this spot stands out of the lobes around it, at three sizes: bulges catch light, clefts hold shade
+      let lobe = d1.r * 0.5 + d2.r * 0.3 + d1.a * 0.2;
       let dens = smoothstep(0.0, mix(5.5, 13.0, low), inner) * 0.95 + smoothstep(-3.0, 6.0, inner) * 0.02;
       if (dens > 0.003) {
         let od = v.g + max(inner, 0.0) * 0.012;
-        var sun1 = exp(-od) * phase0 * 4.4 + exp(-od * 0.32) * phase1 * 1.15 + exp(-od * 0.09) * 0.03;
+        var sun1 = exp(-od) * phase0 * 3.9 + exp(-od * 0.32) * phase1 * 1.15 + exp(-od * 0.07) * 0.055;
         // the whale darkens the cloud it swims through
         let sc = wmat * vec4f(q, 1.0);
         let wuv = vec2f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
@@ -80,9 +82,12 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
           sun1 *= mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
         }
         let open = exp(-v.b * 1.1);
-        let amb = SKYAMB * vec3f(1.12, 0.92, 0.86) * (0.3 + 0.7 * open) * 0.34 + GNDAMB * vec3f(1.1, 0.95, 0.95) * 0.26 * exp(-max(q.y - 60.0, 0.0) / 70.0) + vec3f(0.03, 0.02, 0.022);
+        let over = textureSampleLevel(vol, sv, (q + vec3f(0.0, 13.0, 0.0) - CBOX0) / size, 0.0).r;
+        let tops = clamp(0.5 - (over - v.r) / 24.0, 0.0, 1.0);
+        let relief = mix(0.58, 1.36, smoothstep(0.3, 0.66, lobe)) * mix(0.72, 1.3, tops);
+        let amb = (SKYAMB * vec3f(1.5, 0.98, 0.74) * (0.42 + 0.58 * open) * 0.52 + GNDAMB * vec3f(1.1, 0.95, 1.05) * 0.3 * exp(-max(q.y - 60.0, 0.0) / 70.0) + vec3f(0.05, 0.036, 0.036)) * relief;
         // dark creases where the surface folds in
-        let crease = mix(0.6, 1.0, smoothstep(-1.0, 7.0, inner));
+        let crease = mix(0.6, 1.0, smoothstep(-1.0, 7.0, inner)) * mix(0.62, 1.2, smoothstep(0.3, 0.66, lobe));
         let lum = SUNCOL * sun1 * crease + amb;
         let stepT = exp(-dens * fine * 0.115);
         let w = T * (1.0 - stepT);

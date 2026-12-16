@@ -216,15 +216,17 @@ function instanced(geo, mat, places) {
 /** `blocked(x, z)` keeps plants out of houses, streets and the quay. */
 export function buildVegetation(deps, blocked) {
   const r = rng(404), k = config.plants;
-  const steep = (x, z, y) => Math.max(Math.abs(groundHeight(x + 2, z) - y), Math.abs(groundHeight(x, z + 2) - y)) / 2;
+  const steep = (x, z) => { const y = groundHeight(x, z); return Math.max(Math.abs(groundHeight(x + 2, z) - y), Math.abs(groundHeight(x, z + 2) - y)) / 2; };
   const sow = (count, { box, accept, scale, sink = 0.15, limit = 0.9 }) => {
     const out = [];
     for (let tries = 0; out.length < count && tries < count * 16; tries++) {
       const x = box[0] + r() * (box[1] - box[0]), z = box[2] + r() * (box[3] - box[2]);
       const d = inland(x, z);
       if (d < 6 || isBeach(x, z) || blocked(x, z) || !accept(x, z, d)) continue;
-      const y = groundHeight(x, z);
-      if (y < 3 || steep(x, z, y) > limit) continue;
+      // the drawn ground is coarser than the true one: stand on the lowest of it
+      const e = 2.2 + Math.max(0, d - 150) * 0.012;
+      const y = Math.min(groundHeight(x, z), groundHeight(x + e, z), groundHeight(x - e, z), groundHeight(x, z + e), groundHeight(x, z - e));
+      if (y < 3 || steep(x, z) > limit) continue;
       const s = scale[0] + r() * r() * (scale[1] - scale[0]);
       out.push([x, y - sink * s, z, s, r() * 6.283, 0.8 + r() * 0.4]);
     }
@@ -232,9 +234,9 @@ export function buildVegetation(deps, blocked) {
   };
   const wood = (x, z) => fbm2(x * 0.011 + 3, z * 0.011 + 9, 4);
   const hills = [-420, 470, -470, 190];
-  const oaks = [0, 1].map(() => sow(Math.round(1500 * k), { box: hills, accept: (x, z, d) => d > 24 && wood(x, z) + r() * 0.1 > 0.5, scale: [0.75, 1.6] }));
-  const pines = sow(Math.round(420 * k), { box: hills, accept: (x, z) => fbm2(x * 0.017 + 9, z * 0.017, 3) > 0.53, scale: [0.6, 1.25] });
-  const bushes = sow(Math.round(6500 * k), { box: hills, accept: (x, z) => wildness(x, z) > 0.4 && fbm2(x * 0.045, z * 0.045, 3) > 0.45, scale: [0.6, 2.3], sink: 0.22, limit: 2.4 });
+  const oaks = [0, 1].map(() => sow(Math.round(3000 * k), { box: hills, accept: (x, z, d) => d > 24 && wood(x, z) * 0.6 + fbm2(x * 0.05 + 1, z * 0.05 + 6, 2) * 0.4 + r() * 0.06 > 0.5, scale: [0.5, 2.0] }));
+  const pines = sow(Math.round(560 * k), { box: hills, accept: (x, z) => fbm2(x * 0.017 + 9, z * 0.017, 3) > 0.53, scale: [0.6, 1.25] });
+  const bushes = sow(Math.round(15000 * k), { box: hills, accept: (x, z) => wildness(x, z) > 0.4 && fbm2(x * 0.03, z * 0.03, 3) > 0.4, scale: [0.7, 2.9], sink: 0.22, limit: 2.4 });
   const cypresses = sow(Math.round(170 * k), { box: [-300, 380, -330, 100], accept: (x, z) => fbm2(x * 0.03 + 40, z * 0.03, 2) > 0.56, scale: [0.65, 1.25] });
   const palms = [];
   for (let x = 110; x < 332; x += 7.5 + r() * 2) {

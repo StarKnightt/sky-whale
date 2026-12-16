@@ -64,50 +64,56 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let sideUV = select(wp.zy, wp.xy, w.z > w.x);
   let fine = 1.0 - smoothstep(60.0, 340.0, dist);
   let bend = textureSample(nz, sr, sideUV * 0.0067).rg;
-  let ruv = sideUV * vec2f(0.0173, 0.031) + bend * 0.5;
-  let r1 = textureSample(nz, sr, ruv);
-  let suv = sideUV.yx * vec2f(0.083, 0.061) + bend.yx * 0.7;
-  let r2 = mix(vec4f(0.5, 0.45, 0.4, 0.5), textureSample(nz, sr, suv), fine);
-  let r1x = mix(r2, textureSample(nz, sr, suv + vec2f(0.008, 0.0)), fine);
-  let r1y = mix(r2, textureSample(nz, sr, suv + vec2f(0.0, 0.008)), fine);
   let far1 = textureSample(nz, sr, wp.xz * 0.0019);
 
-  // dry scrub: dark olive bushes over straw-coloured grass
-  let cover = smoothstep(0.28, 0.5, a.r * 0.5 + b.r * 0.34 + c.a * 0.24 + far1.r * 0.22 - 0.12);
-  let straw = mix(vec3f(0.2, 0.155, 0.07), vec3f(0.135, 0.125, 0.05), b.g);
-  let bush = mix(vec3f(0.028, 0.038, 0.013), vec3f(0.07, 0.078, 0.026), c.r * 0.7 + b.a * 0.4);
-  var ground = mix(straw, bush, cover * 0.92) * (0.78 + 0.4 * c.a);
-  // terrace walls run level across the slope
-  let wall = wild * (1.0 - smoothstep(0.6, 0.8, n.y)) * step(d, 480.0) * smoothstep(50.0, 70.0, d);
-  ground = mix(ground, vec3f(0.17, 0.14, 0.1) * (0.6 + 0.7 * c.r), wall * 0.6);
+  // maquis: dark olive scrub nearly everywhere, straw grass only where it opens up
+  let cover = smoothstep(0.2, 0.42, a.r * 0.5 + b.r * 0.34 + c.a * 0.24 + far1.r * 0.22 - 0.12);
+  let straw = mix(vec3f(0.17, 0.128, 0.06), vec3f(0.115, 0.1, 0.043), b.g);
+  let bush = mix(vec3f(0.02, 0.026, 0.01), vec3f(0.056, 0.058, 0.021), c.r * 0.7 + b.a * 0.4);
+  var ground = mix(straw, bush, cover * 0.95) * (0.7 + 0.5 * c.a);
+  // dry-stone terraces follow the contours in patches, with a row of vines on each
+  let patchy = smoothstep(0.5, 0.6, a.g * 0.4 + far1.a * 0.6) * wild * smoothstep(60.0, 100.0, d) * (1.0 - smoothstep(300.0, 420.0, d));
+  let level = (wp.y + (b.r - 0.5) * 1.6 + (a.r - 0.5) * 3.0) / 3.4;
+  let lf = fract(level);
+  let stone = smoothstep(0.0, 0.05, lf) * (1.0 - smoothstep(0.2, 0.28, lf));
+  ground = mix(ground, mix(vec3f(0.06, 0.066, 0.022), vec3f(0.115, 0.095, 0.045), smoothstep(0.35, 0.75, lf)) * (0.6 + 0.7 * c.r), patchy * 0.7);
+  ground = mix(ground, vec3f(0.17, 0.14, 0.105) * (0.5 + 0.8 * c.r), stone * patchy * 0.75 * (1.0 - smoothstep(250.0, 700.0, dist)));
   // the town's own ground: trodden earth and old paving
   let seam = 1.0 - smoothstep(0.0, 0.1, c.b);
   var paved = mix(vec3f(0.33, 0.27, 0.2), vec3f(0.24, 0.2, 0.155), b.r) * (0.72 + 0.5 * c.r) * (1.0 - seam * 0.3 * near);
   ground = mix(paved, ground, smoothstep(0.25, 0.75, wild + (b.r - 0.5) * 0.5));
 
-  // rock: warm grey beds, dark in the cracks, stained down its face
-  let crack = 1.0 - smoothstep(0.03, 0.2, r1.b);
-  // beds of rock run nearly level and tilt a little to the west
-  let bed = textureSample(nz, sr, vec2f(sideUV.x * 0.0031, (wp.y + wp.x * 0.07) * 0.021) + bend * 0.12).r;
-  var rock = mix(vec3f(0.15, 0.12, 0.095), vec3f(0.36, 0.29, 0.215), smoothstep(0.3, 0.7, bed * 0.6 + r1.r * 0.4) * 0.75 + (r2.r - 0.4) * 0.5);
-  rock = mix(rock, vec3f(0.13, 0.115, 0.1), smoothstep(0.5, 0.75, r1.g) * 0.6);
-  rock *= (0.7 + 0.5 * r2.r) * (1.0 - crack * 0.4 * fine);
+  // rock: slabs lying at a tilt, split by joints running across them, each slab its own grey. Read on three planes
+  // so nothing is ever stretched down a face.
+  let pw = pow(w, vec3f(5.0)) / dot(pow(w, vec3f(5.0)), vec3f(1.0));
+  let tilt = vec3f(wp.x * 0.82 + wp.y * 0.57, wp.y * 0.82 - wp.x * 0.57, wp.z);
+  let k1 = rockAt(tilt, 0.0062, pw, nz, sr);
+  let k2 = rockAt(tilt.zyx + vec3f(31.0, 7.0, 3.0), 0.027, pw.zyx, nz, sr);
+  let k3 = rockAt(tilt + vec3f(5.0, 11.0, 17.0), 0.13, pw, nz, sr);
+  // cracks run long and uneven, mostly along the beds
+  let k4 = rockAt(tilt * vec3f(0.55, 1.7, 0.7) + bend.rgr * 22.0, 0.0105, pw, nz, sr);
+  let joint = max(smoothstep(0.56, 0.78, k4.g), smoothstep(0.6, 0.82, k2.g) * 0.8) * (0.4 + 0.6 * k3.r);
+  let slab = k1.r * 0.5 + k2.r * 0.3 + k3.r * 0.2;
+  var rock = mix(vec3f(0.07, 0.064, 0.056), vec3f(0.18, 0.154, 0.124), smoothstep(0.34, 0.64, slab * 0.6 + k4.r * 0.4));
+  rock = mix(rock, vec3f(0.17, 0.115, 0.07), smoothstep(0.55, 0.7, k1.a * 0.5 + k2.g * 0.5) * 0.5);
+  rock *= (1.0 - joint * 0.55) * (0.75 + 0.5 * mix(0.5, k3.a, fine));
   // scrub hangs on wherever there is a ledge
-  rock = mix(rock, bush * 1.2, smoothstep(0.52, 0.66, r1.g * 0.5 + bed * 0.3 + b.r * 0.25) * 0.8);
+  let hold = smoothstep(0.45, 0.6, k1.g * 0.36 + k2.a * 0.34 + n.y * 0.45);
+  rock = mix(rock, bush * 1.15, hold * 0.9);
   // from afar a wooded slope is a field of round crowns, each with a light and a dark side
-  let woods = smoothstep(150.0, 420.0, dist) * wild;
+  let woods = smoothstep(70.0, 260.0, dist) * wild;
   let tall = smoothstep(0.82, 0.62, n.y);
   let cuv = wp.xz * 0.031 + bend * 0.05;
   let cuv2 = sideUV * vec2f(0.031, 0.026) + bend * 0.05;
   let cr = mix(textureSample(nz, sr, cuv), textureSample(nz, sr, cuv2), tall);
   let crx = mix(textureSample(nz, sr, cuv + vec2f(0.006, 0.0)).a, textureSample(nz, sr, cuv2 + vec2f(0.006, 0.0)).a, tall);
   let crz = mix(textureSample(nz, sr, cuv + vec2f(0.0, 0.006)).a, textureSample(nz, sr, cuv2 - vec2f(0.0, 0.006)).a, tall);
-  ground = mix(ground, mix(vec3f(0.03, 0.042, 0.016), vec3f(0.078, 0.085, 0.034), cr.a) * (0.6 + 0.7 * smoothstep(0.25, 0.65, cr.a)), woods * smoothstep(0.35, 0.6, far1.r * 0.5 + a.r * 0.35 + cr.r * 0.25 + 0.08));
+  let stand = smoothstep(0.3, 0.52, far1.r * 0.5 + a.r * 0.35 + cr.r * 0.25 + 0.08) * (1.0 - patchy * 0.8);
+  ground = mix(ground, mix(vec3f(0.018, 0.025, 0.01), vec3f(0.058, 0.06, 0.024), cr.a) * (0.55 + 0.75 * smoothstep(0.25, 0.65, cr.a)), woods * stand);
   let high = max(smoothstep(330.0, 800.0, d), smoothstep(90.0, 170.0, wp.y));
-  let steep = smoothstep(mix(0.78, 0.36, high), mix(0.56, 0.14, high), n.y + (b.r - 0.5) * 0.2 + (cr.r - 0.5) * 0.3 * high) * smoothstep(0.1, 0.5, wild);
-  // the big faces far off are ribbed from top to bottom by old gullies
-  let rib = textureSample(nz, sr, sideUV * vec2f(0.016, 0.0035) + bend * 0.2);
-  rock = mix(rock, mix(vec3f(0.095, 0.088, 0.082), vec3f(0.2, 0.175, 0.15), smoothstep(0.25, 0.7, rib.r * 0.6 + r1.r * 0.4)), high);
+  // bare only where it is too steep to grow, broken up so that it comes in crags and never as a band
+  let lean = n.y + (k1.r - 0.5) * 0.7 + (cr.r - 0.5) * 0.4 + (a.r - 0.5) * 0.5 + (far1.r - 0.46) * 1.2;
+  let steep = smoothstep(mix(0.72, 0.5, high), mix(0.52, 0.24, high), lean) * smoothstep(0.1, 0.5, wild);
   var col = mix(ground, rock, steep);
   // sand, darker where the last wave has been
   let sandy = smoothstep(106.0, 118.0, wp.x) * (1.0 - smoothstep(318.0, 360.0, wp.x)) * (1.0 - smoothstep(30.5, 33.0, d));
@@ -122,11 +128,14 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
 
   let t1 = normalize(cross(vec3f(0.0, 1.0, 0.03), n));
   let t2 = cross(n, t1);
-  let bump = mix(vec2f(cx.r - b.r, cz.r - b.r) * 2.2, vec2f(r1x.r - r2.r, r1y.r - r2.r) * 3.6, steep);
-  n = normalize(n - (t1 * bump.x + t2 * bump.y) * near * (1.0 - sandy * 0.75));
+  let bump = vec2f(cx.r - b.r, cz.r - b.r) * 2.2 * (1.0 - steep) * near;
+  n = normalize(n - (t1 * bump.x + t2 * bump.y) * (1.0 - sandy * 0.75));
+  // every slab of rock faces its own way
+  let face = vec3f(k4.r - 0.5, k1.a - 0.5, k4.a - 0.5) * 1.9 + vec3f(k2.r - 0.5, k2.g - 0.4, k2.a - 0.5) * 1.3 + vec3f(k3.r - 0.5, k3.a - 0.5, k3.g - 0.4) * 0.8 * fine;
+  n = normalize(n + face * steep * (1.0 - hold * 0.6));
   n = normalize(n - (t1 * (crx - cr.a) + t2 * (crz - cr.a)) * 3.4 * woods * (1.0 - steep));
 
-  let sunlit = sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
+  let sunlit = (1.0 - joint * steep * 0.5) * sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
   let wrap = clamp((dot(n, SUN) + 0.12 * cover) / (1.0 + 0.12 * cover), 0.0, 1.0);
   let open = skyView(hmap, sr, wp, vec3f(0.0));
   let amb = mix(GNDAMB, SKYAMB, n.y * 0.5 + 0.5) * (0.2 + 0.8 * open) + vec3f(0.05, 0.03, 0.016) * (1.0 - open);
@@ -136,6 +145,10 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   out += atmos(reflect(-V, vec3f(0.0, 1.0, 0.0)) * vec3f(1.0, 1.0, 1.0)) * F * wet * sandy * 0.7;
   out = aerial(out, cam, wp);
   return vec4f(out, 2.0 + log(max(dist, 1.0)));
+}
+fn rockAt(p: vec3f, f: f32, w: vec3f, nz: texture_2d<f32>, sr: sampler) -> vec4f {
+  let q = p * f;
+  return textureSample(nz, sr, q.zy) * w.x + textureSample(nz, sr, q.xz) * w.y + textureSample(nz, sr, q.xy) * w.z;
 }
 `, [skyLib, shadowLib, heightLib]);
 

@@ -99,7 +99,8 @@ export function groundHeight(x, z) {
   const far = smoothstep(420, 2300, d);
   if (far > 0) {
     const n = fbm2(x * 0.00095 + 1.3, z * 0.00095 + 8.1, 3) * 2 - 1, r = 1 - Math.sqrt(n * n + 0.006);
-    y += far * (60 + 250 * r * r + 46 * (noise2(x * 0.0046, z * 0.0046) - 0.5));
+    const m = fbm2(x * 0.0031 + 4.4, z * 0.0031 + 2.7, 4) * 2 - 1, spur = 1 - Math.sqrt(m * m + 0.004);
+    y += far * (46 + 235 * r * r + 62 * (spur - 0.6) + 26 * (fbm2(x * 0.011 + 8, z * 0.011 + 3, 3) - 0.5));
   }
   // beach: sand rising to a low promenade wall
   if (beach > 0) {

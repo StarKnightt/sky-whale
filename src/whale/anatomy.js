@@ -152,19 +152,19 @@ function shaped(s, a, out, f = features) {
   d += 0.0016 * (noise3(x * 13 + 5, y * 16, z * 16 + 9) - 0.5) * 2;
   d -= 0.0032 * Math.exp(-(((s - 0.262) / 0.028) ** 2)) * smoothstep(0.3, 0.9, side) * smoothstep(-0.06, 0.0, y);
   // shoulder muscle over the flipper
-  d += 0.005 * Math.exp(-(((s - 0.335) / 0.05) ** 2) - (((y + 0.038) / 0.03) ** 2)) * smoothstep(0.4, 0.8, side);
+  d += 0.0095 * Math.exp(-(((s - 0.337) / 0.052) ** 2) - (((y + 0.046) / 0.03) ** 2)) * smoothstep(0.4, 0.8, side);
 
   out.set(x + nx * d, y + ny * d, z + nz * d);
 
   // dorsal fin: a low hooked stub on a hump, then the knuckles down the stock
   if (s > 0.5 && y > 0) {
     const ridge = Math.exp(-Math.pow(Math.abs(z) / 0.0062, 1.7));
-    out.y += 0.0045 * Math.exp(-(((s - 0.605) / 0.045) ** 2)) * Math.exp(-((z / 0.022) ** 2));
+    out.y += 0.0062 * Math.exp(-(((s - 0.605) / 0.045) ** 2)) * Math.exp(-((z / 0.022) ** 2));
     const u = (s - 0.572) / 0.078;
     if (u > 0 && u < 1.25) {
-      const h = 0.0285 * Math.pow(Math.sin(Math.min(1, u / 0.8) * Math.PI * 0.5), 1.7) * (1 - smoothstep(0.8, 1.06, u));
+      const h = 0.0185 * Math.pow(Math.sin(Math.min(1, u / 0.8) * Math.PI * 0.5), 1.7) * (1 - smoothstep(0.8, 1.06, u));
       out.y += h * ridge;
-      out.x -= 0.75 * h * ridge * smoothstep(0.3, 0.9, u);
+      out.x -= 1.15 * h * ridge * smoothstep(0.3, 0.9, u);
     }
     const k = (s - 0.69) / 0.028;
     if (k > 0 && k < 8) out.y += 0.0028 * (1 - k / 9) * Math.pow(Math.abs(Math.sin(k * Math.PI)), 1.5) * Math.exp(-((z / 0.007) ** 2));
@@ -203,11 +203,11 @@ class Builder {
 }
 
 // ---------- flipper, in its own space: x toward the leading edge, y up through its thickness, z out along it
-const finLead = (a) => 0.034 + 0.012 * Math.sin(Math.min(1, a * 1.5) * Math.PI) - 0.05 * a * a - 0.024 * Math.pow(a, 6);
-const finTrail = (a) => -0.036 - 0.004 * Math.sin(a * Math.PI) - 0.052 * a * a + 0.0165 * a + 0.03 * Math.pow(a, 5);
+const finLead = (a) => 0.034 + 0.013 * Math.exp(-a / 0.055) + 0.012 * Math.sin(Math.min(1, a * 1.5) * Math.PI) - 0.05 * a * a - 0.018 * Math.pow(a, 6);
+const finTrail = (a) => -0.036 - 0.017 * Math.exp(-a / 0.06) - 0.004 * Math.sin(a * Math.PI) - 0.052 * a * a + 0.0165 * a + 0.012 * Math.pow(a, 5);
 function finPoint(a, c, up, out) {
   // rounded tip: the chord closes over the last tenth
-  const tip = Math.sqrt(Math.max(0, 1 - Math.pow(clamp((a - 0.86) / 0.14), 2.4)));
+  const tip = Math.sqrt(Math.max(0, 1 - Math.pow(clamp((a - 0.88) / 0.12), 2.2)));
   let lead = finLead(a), trail = finTrail(a);
   const mid = lerp(lead, trail, 0.55);
   lead = mid + (lead - mid) * tip;
@@ -217,14 +217,17 @@ function finPoint(a, c, up, out) {
   const size = [1, 0.7, 0.75, 1.25, 0.8, 0.75, 0.7, 0.6, 0.55, 0.4][clamp(Math.round(k), 0, 9)] * smoothstep(0.05, 0.1, a) * (1 - smoothstep(0.93, 1, a));
   lead += 0.0056 * w * size;
   trail -= 0.0022 * Math.abs(Math.sin(a * 23)) * smoothstep(0.3, 0.6, a) * tip;
+  // the front edge curls back into the shoulder, and the root runs on under the skin
+  const sunk = 1 - smoothstep(0, 0.1, a);
+  lead -= 0.062 * sunk;
   const chord = lead - trail;
   const x = lead - chord * c;
   // blunt front, long taper: a whale flipper's section
   const foil = 2.6 * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1036 * c ** 4);
-  const root = 1 + 0.9 * Math.exp(-a / 0.05);
-  const thick = chord * lerp(0.23, 0.15, a) * root;
+  const root = 1 + 1.15 * Math.exp(-a / 0.06);
+  const thick = chord * lerp(0.36, 0.27, a) * root;
   const knob = 1 + 0.5 * w * size * Math.exp(-c * 9);
-  return out.set(x, up * foil * thick * knob * (0.35 + 0.65 * tip), a * FIN.length).multiplyScalar(L);
+  return out.set(x, up * foil * thick * knob * (0.35 + 0.65 * tip), a * FIN.length - 0.026 * sunk).multiplyScalar(L);
 }
 
 // ---------- flukes: x along the body (as the body), y thickness, z out to the side
@@ -245,8 +248,9 @@ function flukePoint(u, c, up, out) {
   const chord = lead - trail;
   const foil = 2.6 * (0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c ** 3 - 0.1015 * c ** 4);
   // thick and round where it grows out of the stock
-  const thick = chord * 0.13 * lerp(1, 0.55, u) + 0.016 * Math.exp(-((u / 0.11) ** 2)) * (1 - c * 0.8);
-  return out.set(lead - chord * c, up * foil * thick, u * H).multiplyScalar(L);
+  const thick = chord * 0.29 * lerp(1, 0.7, u) + 0.019 * Math.exp(-((u / 0.11) ** 2)) * (1 - c * 0.8);
+  const bow = H * (0.07 * Math.sin(u * Math.PI * 0.8) - 0.16 * u * u * u) - chord * 0.1 * Math.sin(c * Math.PI) * u;
+  return out.set(lead - chord * c, up * foil * thick + bow, u * H).multiplyScalar(L);
 }
 
 function barnacle(b, rand, at, normal, r, bio) {
@@ -265,7 +269,7 @@ function barnacle(b, rand, at, normal, r, bio) {
   });
   for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < N; i++) {
     const a = base + k * (N + 1) + i, c = a + N + 1;
-    b.index.push(a, c, a + 1, a + 1, c, c + 1);
+    b.index.push(a, a + 1, c, a + 1, c + 1, c);
   }
 }
 
@@ -317,13 +321,13 @@ export function whaleGeometry(quality = 1) {
     }
   };
   const k = quality < 0.7 ? 0.4 : 1;
-  clump(0.017, Math.PI, 0.016, Math.round(70 * k), 0.17);
-  clump(0.03, Math.PI + 0.5, 0.012, Math.round(26 * k), 0.14);
-  clump(0.026, Math.PI - 0.55, 0.012, Math.round(30 * k), 0.15);
+  clump(0.017, Math.PI, 0.017, Math.round(95 * k), 0.115);
+  clump(0.03, Math.PI + 0.5, 0.012, Math.round(34 * k), 0.1);
+  clump(0.026, Math.PI - 0.55, 0.012, Math.round(40 * k), 0.1);
   for (const sgn of [1, -1]) {
-    for (const s of [0.03, 0.055, 0.088, 0.13]) clump(s + rand() * 0.01, Math.PI + sgn * (1.35 + rand() * 0.15), 0.007, Math.round((10 + rand() * 12) * k), 0.12);
-    clump(0.24 + rand() * 0.02, Math.PI + sgn * 1.1, 0.008, Math.round(12 * k), 0.12);
-    clump(0.62, Math.PI + sgn * 0.3, 0.012, Math.round(14 * k), 0.12);
+    for (const s of [0.03, 0.055, 0.088, 0.13]) clump(s + rand() * 0.01, Math.PI + sgn * (1.35 + rand() * 0.15), 0.007, Math.round((12 + rand() * 14) * k), 0.09);
+    clump(0.24 + rand() * 0.02, Math.PI + sgn * 1.1, 0.008, Math.round(12 * k), 0.085);
+    clump(0.62, Math.PI + sgn * 0.3, 0.012, Math.round(14 * k), 0.085);
   }
   for (const side of [1, -1]) {
     for (let i = 0; i < 10; i++) {

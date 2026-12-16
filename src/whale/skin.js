@@ -1,7 +1,7 @@
 // Whale skin. Its colour and relief are painted once into a pair of maps by drawing the animal unfolded, so close
 // up there is real detail (grooves, ring scars, rake marks, barnacles) for the price of two texture reads.
 import * as THREE from 'three/webgpu';
-import { wgslFn, texture, sampler, attribute, uv, varying, positionLocal, normalLocal, vec4 } from 'three/tsl';
+import { wgslFn, texture, sampler, attribute, uv, varying, positionLocal, vec4 } from 'three/tsl';
 import { config } from '../config.js';
 import { U } from '../core/uniforms.js';
 import { skyLib, shadowLib, lightInputs, LIGHT_PARAMS } from '../sky/lib.js';
@@ -121,9 +121,9 @@ fn rings(p: vec3f, cell: f32, keep: f32) -> vec2f {
     let r = h3(q + vec3f(0.5));
     let g = h3(q + vec3f(57.5, 31.5, 11.5));
     if (g.x > keep) { continue; }
-    let d = length(x - q - r) + (vn(p * 26.0) - 0.5) * 0.05;
+    let d = length(x - q - r) + (vn(p * 40.0) - 0.5) * 0.08;
     let rad = 0.14 + g.y * 0.3;
-    let w = 0.03 + 0.035 * g.z;
+    let w = 0.05 + 0.05 * g.z;
     ring = max(ring, (1.0 - smoothstep(0.0, w, abs(d - rad))) * (0.4 + 0.6 * g.z) * smoothstep(0.25, 0.5, vn(p * 5.0 + g * 9.0)));
     dent = max(dent, 1.0 - smoothstep(rad - 0.03, rad, d));
   } } }
@@ -167,9 +167,9 @@ fn skinAt(p: vec3f, bio: vec4f, fea: vec4f, side3: f32) -> Skin {
     white *= 1.0 - 0.65 * smoothstep(0.6, 0.8, s);
     white = max(white, smoothstep(0.74, 0.8, fbm(p * 1.3 + vec3f(41.0), 4)) * smoothstep(0.75, 0.4, back) * 0.5);
     // grooves: round ridges, sharp dark creases between them, each one wandering and forking a little
-    let q = fea.x + (vn(vec3f(p.x * 0.5, fea.x * 0.6, 2.0)) - 0.5) * 0.5;
+    let q = fea.x + (vn(vec3f(p.x * 0.5, fea.x * 0.6, 2.0)) - 0.5) * 0.9;
     let g = abs(fract(q) - 0.5) * 2.0;
-    let crease = smoothstep(0.8, 0.97, g) * fea.y;
+    let crease = smoothstep(0.84, 0.98, g) * fea.y * smoothstep(0.1, 0.4, vn(vec3f(p.x * 0.35, floor(q + 0.5) * 3.7, 9.0)) + 0.12);
     h -= crease * 0.075 + smoothstep(0.35, 0.95, g) * fea.y * 0.035;
     cavity *= 1.0 - crease * 0.72;
     // fine folds lie along the ridges
@@ -222,14 +222,15 @@ fn skinAt(p: vec3f, bio: vec4f, fea: vec4f, side3: f32) -> Skin {
   var col = mix(dark, pale, clamp(white, 0.0, 1.0));
 
   // marks of a long life
-  let chin = select(0.16, mix(0.75, 0.2, smoothstep(0.02, 0.24, s)), part == 0);
-  let r1 = rings(p, 0.62, chin);
-  let r2 = rings(p + vec3f(9.0, 3.0, 5.0), 0.3, chin * 0.8);
-  let r3 = rings(p + vec3f(2.0, 7.0, 1.0), 1.1, chin * 0.35);
+  let flock = smoothstep(0.46, 0.66, fbm(p * 0.5 + vec3f(71.0), 3));
+  let chin = select(0.22 * flock, mix(0.62, 0.26 * flock, smoothstep(0.03, 0.24, s)), part == 0);
+  let r1 = rings(p, 0.27, chin);
+  let r2 = rings(p + vec3f(9.0, 3.0, 5.0), 0.16, chin * 0.8);
+  let r3 = rings(p + vec3f(2.0, 7.0, 1.0), 0.44, chin * 0.3);
   let ring = max(r1.x, max(r2.x * 0.85, r3.x * 0.7));
   let scar = max(scratches(p, 0.35, 1.0), max(scratches(p + vec3f(5.0), -0.5, 0.7), scratches(p + vec3f(8.0), 1.2, 1.4) * 0.8));
   let light = mix(vec3f(0.27, 0.262, 0.25), vec3f(0.06), clamp(white, 0.0, 1.0));
-  col = mix(col, light, ring * 0.62);
+  col = mix(col, light, ring * 0.46);
   col = mix(col, light * 0.7, scar * 0.4);
   h += ring * 0.006 - max(r1.y, r2.y) * 0.003 - scar * 0.006;
   // clusters of little barnacles seen from afar as a crust
@@ -237,7 +238,7 @@ fn skinAt(p: vec3f, bio: vec4f, fea: vec4f, side3: f32) -> Skin {
   let crustAt = select(0.06, 0.3 * (1.0 - smoothstep(0.015, 0.06, s)), part == 0);
   let crust = smoothstep(0.74 - crustAt, 0.8 - crustAt, spot);
   let cell = h3(p * 9.0);
-  let dots = smoothstep(0.5, 0.25, length(fract(p * 9.0) - 0.5 - (cell - 0.5) * 0.3)) * crust * step(0.35, cell.x);
+  let dots = smoothstep(0.5, 0.25, length(fract(p * 9.0) - 0.5 - (cell - 0.5) * 0.3)) * crust * step(0.5, cell.x);
   col = mix(col, vec3f(0.42, 0.38, 0.3) * (0.7 + 0.5 * cell.y), dots * 0.85);
   h += dots * 0.03;
   rough = mix(rough, 0.75, max(dots, ring * 0.4));
@@ -379,7 +380,9 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, bio: vec4f, fe
   let spec = (D * 0.8 + D2 * 0.2) * Fh / (4.0 * max(NoV * 0.8 + 0.2, 0.1));
   out += SUNCOL * min(spec, 8.0) * lit * shadow * cavity;
   var R = reflect(-V, n);
-  let F = (0.025 + 0.975 * pow(1.0 - NoV, 5.0) * (1.0 - rough * 0.55)) * cavity;
+  // fine relief must not flash like a rim of its own: the sheen follows the body's larger form
+  let NoF = max(NoV, dot(smooth1, V) * 0.8);
+  let F = (0.025 + 0.975 * pow(1.0 - clamp(NoF, 0.02, 1.0), 5.0) * (1.0 - rough * 0.55)) * cavity;
   if (part == 4) { amb *= 0.35; }
   var env = mix(GNDAMB * 0.5, SKYAMB, smoothstep(-0.25, 0.1, R.y));
   if (R.y > 0.0) { env = mix(env, skyWithClouds(R, dome, ssky, 2.0 + rough * 6.0).rgb, smoothstep(0.0, 0.12, R.y)); }
@@ -416,11 +419,13 @@ export function whaleMaterial(deps, nodes, maps) {
   const mat = new THREE.NodeMaterial();
   mat.side = THREE.DoubleSide;
   const n = texture(nodes.tex), bio = attribute('bio', 'vec4');
-  const place = placeFn({ p: positionLocal, n: normalLocal, bio, nodes: n });
+  // the raw attributes: positionLocal already holds the bent position by the time the normal is worked out
+  const p = attribute('position', 'vec3'), m = attribute('normal', 'vec3');
+  const place = placeFn({ p, n: m, bio, nodes: n });
   const colT = texture(maps.colour), nz = texture(deps.noise2D), dome = texture(deps.sky.texture);
   mat.positionNode = place;
   mat.fragmentNode = shade({
-    wp: varying(place, 'vWhaleP'), nrm: varying(normalFn({ p: positionLocal, n: normalLocal, bio, nodes: n }), 'vWhaleN'), rest: varying(attribute('position', 'vec3'), 'vWhaleR'),
+    wp: varying(place, 'vWhaleP'), nrm: varying(normalFn({ p, n: m, bio, nodes: n }), 'vWhaleN'), rest: varying(p, 'vWhaleR'),
     uvv: uv(), bio, fea: attribute('fea', 'vec4'), cam: U.camPos, time: U.time,
     colT, relT: texture(maps.relief), st: sampler(colT), nz, sr: sampler(nz), dome, ssky: sampler(dome), ...lightInputs(deps), wmat: U.whaleMat, wmap: texture(deps.whaleShadow.map),
   });

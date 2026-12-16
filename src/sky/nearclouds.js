@@ -53,8 +53,8 @@ fn cloudMacro(p: vec3f, sd: f32, base: f32, shape: texture_3d<f32>, s: sampler) 
   // billows push the surface in and out; metres, positive inside
   var inner = -sd + (n1.g - 0.5) * 46.0 + (n1.a - 0.5) * 22.0 + (n2.g - 0.5) * 24.0;
   // bases are flat, and ragged underneath
-  let floorY = base + (n2.a - 0.5) * 16.0;
-  inner = min(inner, (p.y - floorY) * 0.9);
+  let floorY = base + (n1.a - 0.5) * 34.0 + (n2.a - 0.5) * 26.0 + (n1.g - 0.5) * 18.0;
+  inner = min(inner, (p.y - floorY) * 0.6);
   // the hole the whale comes out of runs on toward the sun, so light pours out all round its head
   let a = p - vec3f(-58.0, 78.0, -19.0);
   let along = max(dot(a, SUN), -6.0);
@@ -89,7 +89,7 @@ fn cloudLight(p: vec3f, vol: texture_3d<f32>, shape: texture_3d<f32>, s: sampler
   let rag = (textureSampleLevel(shape, s, vec3f(g.x, 11.0, g.y) / 260.0, 0.0).g - 0.5) * 0.5;
   let gap = 1.0 - smoothstep(0.86, 1.14, length((g - vec2f(62.0, 18.0)) / vec2f(150.0, 185.0)) + rag);
   od *= 1.0 - gap * (1.0 - smoothstep(58.0, 70.0, p.y));
-  return vec4f(here, od * 0.1, up * 0.05, 1.0);
+  return vec4f(here, od * 0.125, up * 0.045, 1.0);
 }
 fn clInner(p: vec3f, vol: texture_3d<f32>, s: sampler, b0: vec3f, b1: vec3f) -> f32 {
   let u = (p - b0) / (b1 - b0);

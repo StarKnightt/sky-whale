@@ -22,11 +22,13 @@ fn domeBake(p0: vec2f, size: vec2f, take: vec4f, shape: texture_3d<f32>, det: te
   let wind = normalize(vec2f(0.82, -0.57));
   let u = dot(hi.xz, wind);
   var v = dot(hi.xz, vec2f(-wind.y, wind.x));
-  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 2.6;
+  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 2.6 + (textureSampleLevel(det, s, vec3f(u * 0.06, 0.45, v * 0.09), 0.0).a - 0.5) * 2.2;
   let veil = smoothstep(0.5, 0.72, textureSampleLevel(shape, s, vec3f(u * 0.017 + 0.3, 0.83, v * 0.034), 0.0).a);
-  let f1 = textureSampleLevel(det, s, vec3f(u * 0.035, 0.31, v * 0.31), 0.0).a;
-  let f2 = textureSampleLevel(det, s, vec3f(u * 0.11 + 0.5, 0.67, v * 0.83), 0.0).a;
-  let ci = veil * smoothstep(0.34, 0.78, f1 * 0.62 + f2 * 0.38) * 0.36 * smoothstep(0.05, 0.22, el);
+  let f1 = textureSampleLevel(det, s, vec3f(u * 0.055, 0.31, v * 0.17), 0.0).a;
+  let f2 = textureSampleLevel(det, s, vec3f(u * 0.19 + 0.5, 0.67, v * 0.52), 0.0).a;
+  // torn into patches, so no strand runs far
+  let torn = smoothstep(0.36, 0.66, textureSampleLevel(det, s, vec3f(u * 0.075 + 0.2, 0.12, v * 0.11), 0.0).b);
+  let ci = veil * smoothstep(0.3, 0.82, f1 * 0.62 + f2 * 0.38) * torn * 0.11 * smoothstep(0.05, 0.22, el);
   var ciC = mix(vec3f(0.62, 0.56, 0.6), vec3f(1.5, 1.0, 0.66), pow(mu * 0.5 + 0.5, 2.0));
   ciC += SUNCOL * pow(max(mu, 0.0), 12.0) * 0.18;
   var back = vec4f(ciC * ci, ci);
@@ -103,8 +105,8 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(14.0, 24.0, length(q.xz)));
   if (cov <= 0.0) { return 0.0; }
   // where the coverage is deep the towers climb
-  let top = 0.2 + 0.8 * cov * smoothstep(0.3, 0.75, w2.g);
-  let prof = smoothstep(0.0, 0.035, hf) * (1.0 - smoothstep(top * 0.55, top, hf));
+  let top = 0.24 + 0.76 * smoothstep(0.0, 0.6, cov) * smoothstep(0.3, 0.7, w2.g);
+  let prof = smoothstep(0.0, 0.035, hf) * sqrt(1.0 - smoothstep(top * 0.5, top, hf));
   let base = textureSampleLevel(shape, s, q * vec3f(0.36, 0.42, 0.36), 0.0);
   var x = base.r * prof - (1.0 - cov) * 0.62 - 0.22;
   if (x <= 0.0) { return 0.0; }

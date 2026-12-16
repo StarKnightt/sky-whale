@@ -127,8 +127,12 @@ export class Mesher {
   /** Surface of revolution. profile: [[radius, y], ...] from bottom to top. */
   lathe(x, z, profile, segments, color, mat) {
     const colorAt = typeof color === 'function' ? color : () => color;
+    // round a turret the tile lanes run straight up and narrow to the top, so they are counted, not measured
+    const tiled = mat === MAT.tile, lanes = tiled ? Math.round(Math.max(...profile.map((p) => p[0])) * 26) / 4.2 / (Math.PI * 2) : 0;
+    let run = 0;
     for (let k = 0; k < profile.length - 1; k++) {
       const [r0, y0] = profile[k], [r1, y1] = profile[k + 1];
+      const v0 = tiled ? run : y0, v1 = tiled ? (run += Math.hypot(r1 - r0, y1 - y0)) : y1, s0 = tiled ? lanes : r0, s1 = tiled ? lanes : r1;
       const slope = Math.atan2(r0 - r1, y1 - y0);
       const col = colorAt(k);
       for (let i = 0; i < segments; i++) {
@@ -136,10 +140,10 @@ export class Mesher {
         const p = (a, r, y) => new THREE.Vector3(x + Math.sin(a) * r, y, z + Math.cos(a) * r);
         const n = (a) => new THREE.Vector3(Math.sin(a) * Math.cos(slope), Math.sin(slope), Math.cos(a) * Math.cos(slope));
         const ids = [
-          this.vertex(p(a0, r0, y0), n(a0), col, mat, a0 * r0, y0),
-          this.vertex(p(a1, r0, y0), n(a1), col, mat, a1 * r0, y0),
-          this.vertex(p(a1, r1, y1), n(a1), col, mat, a1 * r1, y1),
-          this.vertex(p(a0, r1, y1), n(a0), col, mat, a0 * r1, y1),
+          this.vertex(p(a0, r0, y0), n(a0), col, mat, a0 * s0, v0),
+          this.vertex(p(a1, r0, y0), n(a1), col, mat, a1 * s0, v0),
+          this.vertex(p(a1, r1, y1), n(a1), col, mat, a1 * s1, v1),
+          this.vertex(p(a0, r1, y1), n(a0), col, mat, a0 * s1, v1),
         ];
         this.index.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
       }
@@ -243,22 +247,22 @@ fn builtShade(wp: vec3f, nrm: vec3f, tint4: vec4f, uvv: vec2f, info: vec2f, cam:
     n = normalize(n - (T * grain.x + B * grain.y) * (0.9 + peel * 2.0) * near);
     ao = 1.0 - exp(-top * 2.4) * 0.28;
   } else if (m == 1) {
-    // hand-laid curved clay tiles: no two the same, rows that wander
-    let jx = uvv.x * 3.1 + (n4.r - 0.5) * 1.1;
-    let jy = uvv.y * 2.35 + (n1.a - 0.5) * 1.0 + (n2.r - 0.5) * 0.25;
+    // curved clay tiles in straight lanes from ridge to eave, laid by hand: each a touch out of line
+    let jx = uvv.x * 4.2 + (n4.r - 0.5) * 0.22;
+    let jy0 = uvv.y * 2.7 + (n1.a - 0.5) * 0.3;
+    let jy = jy0 + (fract(sin(floor(jx) * 91.7) * 4375.85) - 0.5) * 0.34;
     let id = floor(vec2f(jx, jy));
     let lane = fract(jx);
     let row = fract(jy);
     let r = fract(sin(dot(id, vec2f(12.9898, 78.233))) * 43758.5453);
     let r2 = fract(sin(dot(id, vec2f(39.3468, 11.135))) * 24634.6345);
     var c = tint;
-    c = mix(c, tint * vec3f(0.55, 0.45, 0.45), step(0.58, r));
-    c = mix(c, vec3f(0.62, 0.38, 0.21), step(0.78, r));
-    c = mix(c, vec3f(0.55, 0.43, 0.3), step(0.9, r));
-    c = mix(c, vec3f(0.1, 0.065, 0.05), step(0.955, r));
-    col = mix(tint * 0.9, c * (0.72 + 0.5 * r2), near);
+    c = mix(c, tint * vec3f(0.74, 0.68, 0.68), step(0.6, r));
+    c = mix(c, mix(tint, vec3f(0.5, 0.31, 0.18), 0.55), step(0.82, r));
+    c = mix(c, mix(tint, vec3f(0.42, 0.34, 0.25), 0.65), step(0.94, r));
+    col = mix(tint * 0.86, c * (0.82 + 0.3 * r2), near);
     // whole patches replaced or sooted
-    col *= mix(vec3f(1.0), vec3f(1.3, 1.05, 0.8), smoothstep(0.6, 0.64, n4.g) * 0.8);
+    col *= mix(vec3f(1.0), vec3f(1.3, 1.05, 0.8), smoothstep(0.6, 0.64, n4.g) * 0.4);
     col *= 0.7 + 0.55 * n1.r;
     // lichen bloom and moss in the hollows
     col = mix(col, vec3f(0.4, 0.38, 0.24), smoothstep(0.55, 0.78, n1.g + (n2.a - 0.5) * 0.5) * (0.2 + age * 0.55));

@@ -112,7 +112,8 @@ fn waterShade(wp: vec3f, base: vec2f, cam: vec3f,
   R = normalize(R);
   var refl = skyWithClouds(R, dome, ssky, alpha * 14.0 + 0.5).rgb;
   let cloud = reflectCloud(wp, R, vol, sv);
-  refl = mix(refl, cloud.rgb, cloud.a);
+  // far out the swell smears the mirrored cloud into nothing much
+  refl = mix(refl, cloud.rgb, cloud.a * mix(0.85, 0.3, smoothstep(160.0, 900.0, dist)));
   if (shore < 170.0) {
     var t = 2.0;
     for (var i = 0; i < 11; i++) {

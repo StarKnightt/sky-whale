@@ -38,4 +38,12 @@ Next: world-check (`pnpm check`), then the critic rounds logged below, then adap
 | 50-56 | hold on the glowing cloud and the town, birds settling, end |
 
 ## Critic rounds
-(none yet)
+### Round 1 (separate agent, stills from `node tools/critic-set.mjs 1` against refs)
+Whale: shape convincing, anatomy fake, skin fake, swimming convincing. Clouds: no pixelation, blocks or banding, but too little detail.
+MAJOR: 1 fins, flukes and barnacles flash like chrome. 2 flukes and flipper tips have no thickness, flipper root is a hard cut. 3 mountains and cliffs are
+vertical smears with green trim. 4 near clouds are brown smooth slabs with ruler-straight bases. 5 cirrus like combed hair. 6 roofs up close (turret at 0 s, street at 14 s).
+7 wisps contain straight shards. 8 throat grooves read as wires at 0 s. 9 hillside plants like a model railway.
+MINOR: ring scars too big and evenly spread, far cumulus cone peaks and outlined loops, dorsal fin too tall, lighthouse paving like wood, sea glitter stops at straight edges,
+walls too saturated, aliased whale edge.
+Weak pictures: 05 under, 13 dive, 06 street, 07 beach (fluke edge-on), 04 eye (too far), 08 harbour.
+Fixes: in progress.

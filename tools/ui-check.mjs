@@ -45,12 +45,21 @@ async function visit(label, context) {
     requestAnimationFrame(tick);
   }));
   console.log(`[${label}] free flight ${rate.toFixed(1)} ms per frame, canvas`, await page.evaluate(() => `${document.getElementById('view').width}x${document.getElementById('view').height}`));
-  await page.click('#pull');
-  await wait(page, 12000);
-  await shot(page, `${label}-6-windowsill`);
-  await page.click('#pull');
-  await wait(page, 12000);
-  await shot(page, `${label}-7-dived`);
+  await page.click('#whale');
+  await wait(page, 5000);
+  await shot(page, `${label}-6-beside`);
+  await page.click('#whale');
+  await wait(page, 1500);
+  await shot(page, `${label}-7-alone`);
+  // the whole way to the end of the film, which hands over to free flight by itself
+  await page.click('#again');
+  await wait(page, 500);
+  await page.evaluate(() => { const r = document.getElementById('track').getBoundingClientRect(); document.getElementById('track').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * 0.96, clientY: r.top + 5 })); });
+  await wait(page, 5000);
+  const handed = await page.isVisible('#whale');
+  console.log(`[${label}] after the film: ${handed ? 'free flight' : 'STILL IN THE FILM'}`);
+  if (!handed) failed = true;
+  await shot(page, `${label}-8-after`);
   if (errors.length) {
     failed = true;
     console.log(`[${label}] ERRORS:\n` + [...new Set(errors)].slice(0, 6).join('\n---\n').slice(0, 5000));

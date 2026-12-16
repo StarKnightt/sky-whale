@@ -48,7 +48,7 @@
   #clock { font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
 
   #free { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; padding: 0 16px max(18px, calc(env(safe-area-inset-bottom) + 8px)); }
-  #hint { margin: 0; text-align: center; transition: opacity .6s; max-width: 620px; }
+  #hint { margin: 0; padding: 6px 16px; text-align: center; transition: opacity .6s; max-width: 620px; border-radius: 18px; background: rgba(12, 30, 38, .46); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   #hint.gone { opacity: 0; }
   #locktip { margin: 0; padding: 6px 14px; font-size: 13px; border-radius: 999px; background: rgba(12, 30, 38, .46); border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
   #lift { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 176px); display: none; flex-direction: column; gap: 10px; }
@@ -68,12 +68,12 @@
 
 <div id="loading" class="screen shade">
   <div class="bar"><i></i></div>
-  <p role="status">raising the cliffs</p>
+  <p role="status">mixing the air</p>
 </div>
 
 <div id="start" class="screen shade" hidden>
-  <h1>bottle sea</h1>
-  <p>one drone flight, 89 seconds, no cuts. turn your sound on.</p>
+  <h1>sky whale</h1>
+  <p>one minute, one take. turn your sound on.</p>
   <div class="row">
     <button id="play" class="primary"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.500z"/></svg>play</button>
     <button id="skip">fly it yourself</button>
@@ -94,7 +94,7 @@
   <p id="locktip" hidden>click to steer with the mouse</p>
   <p id="hint"></p>
   <div class="row">
-    <button id="pull" class="primary">pull back to the windowsill</button>
+    <button id="whale" class="primary">fly next to the whale</button>
     <button id="again">watch the film</button>
     <button class="round mute" aria-label="sound"></button>
   </div>

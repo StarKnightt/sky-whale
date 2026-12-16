@@ -129,7 +129,7 @@ fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler) -> vec4f {
   var col = sky.rgb;
   let mu = dot(d, SUN);
   // the disc, and the hot air right round it
-  col += SUNCOL * (smoothstep(0.99986, 0.99994, mu) * 34.0 + pow(max(mu, 0.0), 2600.0) * 3.0) * (1.0 - sky.a);
+  col += SUNCOL * (smoothstep(0.9998, 0.99995, mu) * 34.0 + pow(max(mu, 0.0), 2600.0) * 3.0) * (1.0 - sky.a);
   if (d.y < 0.0) { col = mix(col, atmos(vec3f(d.x, 0.0, d.z)) * 0.8, clamp(-d.y * 12.0, 0.0, 1.0)); }
   return vec4f(col, 12.2);
 }

@@ -4,9 +4,12 @@ import { U } from './core/uniforms.js';
 import { World } from './world/world.js';
 import { Post } from './post/post.js';
 import { cameraAt, placeCamera, fit, FILM_LENGTH } from './film/camera.js';
-
 import { poseAt, bodyPoint, finPointWorld } from './whale/swim.js';
-import { hideAll } from './ui/ui.js';
+import { SHOTS } from './film/shots.js';
+import { createRecorder } from './film/record.js';
+import { renderSoundtrack, toWav } from './audio/score.js';
+import { createUI, showFallback, hideAll } from './ui/ui.js';
+import { runPlayer } from './ui/player.js';
 
 const canvas = document.getElementById('view');
 const camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.5, 26000);
@@ -31,10 +34,19 @@ async function createRenderer() {
 }
 
 async function main() {
-  if (!config.hud || config.startTime !== null) hideAll();
-  const renderer = await createRenderer();
+  const ui = config.hud && config.startTime === null ? createUI() : null;
+  if (!ui) hideAll();
+  let renderer;
+  try {
+    renderer = await createRenderer();
+  } catch (err) {
+    if (String(err.message) !== 'no-webgpu') throw err;
+    showFallback();
+    return;
+  }
   const world = new World(renderer);
   let post = null;
+  // shrinks the picture on machines that cannot hold the frame rate
   let scale = 1;
 
   const resize = () => {
@@ -48,7 +60,10 @@ async function main() {
     camera.aspect = prevCamera.aspect = cssW / cssH;
     post.setSize(w, h);
   };
-  await world.build((f, label) => console.log(`[load] ${Math.round(f * 100)}% ${label}`));
+  await world.build((f, label) => {
+    console.log(`[load] ${Math.round(f * 100)}% ${label}`);
+    ui?.loading(f, label);
+  });
   post = new Post(renderer, world);
   resize();
   addEventListener('resize', resize);
@@ -115,14 +130,53 @@ async function main() {
       return (performance.now() - start) / frames;
     },
     renderFilm,
+    /** The film's soundtrack as WAV bytes. */
+    async soundtrack() { return toWav(await renderSoundtrack(48000)); },
+    /** One frame through the offline recording path, for tools/record.mjs. */
+    record: createRecorder({ renderer, post, camera, prevCamera, renderFilm }),
     cameraAt, poseAt, bodyPoint, finPointWorld,
   };
 
   if (config.startTime !== null) { renderFilm(config.startTime, { reset: true }); return; }
-  let start = null;
+
+  // keep the frame rate: drop resolution when frames run long, take it back when there is room
+  let frames = 0, since = performance.now(), good = 0;
+  const watchRate = (now) => {
+    if (++frames === 45) {
+      const ms = (now - since) / frames;
+      frames = 0;
+      since = now;
+      if (document.hidden || ms > 200) good = 0;
+      else if (ms > 21 && scale > 0.5) { scale = Math.max(0.5, scale - 0.12); good = 0; resize(); }
+      else if (ms < 17.5 && scale < 1) {
+        if (++good >= 6) { scale = Math.min(1, scale + 0.08); good = 0; resize(); }
+      } else good = 0;
+    }
+    requestAnimationFrame(watchRate);
+  };
+
+  if (ui) {
+    // shaders compile the first time they are drawn: do that while the loading screen is still up
+    for (const t of [0, 14, 30, 55]) {
+      renderFilm(t, { shutter: 0, reset: true });
+      await gpuDone();
+    }
+    requestAnimationFrame(watchRate);
+    runPlayer({ ui, canvas, camera, draw, renderFilm, roofs: world.heights.at, fade: (v) => { u.fadeIn.value = v; } });
+    return;
+  }
+  // ?hud=0: just the film, over and over, for screen recording. ?cam=name holds on one moment of it.
+  let start = null, held = SHOTS[config.cam] !== undefined ? { t: SHOTS[config.cam], at: 0, rate: 0 } : null;
+  const now = () => (held ? held.t + ((performance.now() - held.at) / 1000) * held.rate : 0);
+  window.__worldTaste = {
+    ready: true,
+    cameras: Object.keys(SHOTS),
+    setCamera(name) { held = { t: SHOTS[name], at: performance.now(), rate: 0 }; },
+    setTimeScale(rate) { held = { t: now(), at: performance.now(), rate }; },
+  };
   const loop = (stamp) => {
     start ??= stamp;
-    renderFilm(((stamp - start) / 1000) % FILM_LENGTH);
+    renderFilm(held ? now() : ((stamp - start) / 1000) % FILM_LENGTH);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);

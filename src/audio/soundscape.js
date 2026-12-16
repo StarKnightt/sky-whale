@@ -1,6 +1,6 @@
-// Every sound in the piece, synthesised: wind on the drone, surf, the waterfall, the cave's echo and drips,
-// gulls, a church bell, and the quiet room with its clock. One instrument, played two ways: scheduled ahead
-// for the film (rendered offline), or steered live in free flight.
+// Every sound in the piece, synthesised: wind on the drone, the sea, the town's murmur, gulls, the church bell, and
+// the whale: the air it moves and its voice, which is mostly below what you hear and has to be felt. One instrument,
+// played two ways: scheduled ahead for the film (rendered offline), or steered live in free flight.
 import { rng } from '../core/math.js';
 
 export class Soundscape {
@@ -18,22 +18,17 @@ export class Soundscape {
     // nothing below what a speaker can play, which would only eat the headroom
     const floor = ctx.createBiquadFilter();
     floor.type = 'highpass';
-    floor.frequency.value = 45;
+    floor.frequency.value = 26;
     this.master.connect(floor);
     floor.connect(limiter);
     limiter.connect(output);
 
-    // everything outside the bottle's glass goes through `air`, which closes up as we leave
-    this.air = ctx.createBiquadFilter();
-    this.air.type = 'lowpass';
-    this.air.frequency.value = 18000;
-    this.outside = this.gain(1);
-    this.air.connect(this.outside);
-    this.outside.connect(this.master);
+    this.air = this.gain(1);
+    this.air.connect(this.master);
 
     const reverb = ctx.createConvolver();
-    reverb.buffer = this.impulse(2.9, 2.4);
-    this.echo = this.gain(0);
+    reverb.buffer = this.impulse(4.6, 2.6);
+    this.echo = this.gain(0.3);
     this.echo.connect(reverb);
     const wet = this.gain(0.9);
     reverb.connect(wet);
@@ -50,11 +45,10 @@ export class Soundscape {
     // sea: the constant wash and the hiss of foam
     this.swell = this.layer(this.brown, [['lowpass', 520, 0.6]], true);
     this.hiss = this.layer(this.white, [['highpass', 2600, 0.5], ['lowpass', 7500, 0.5]], true);
-    // waterfall: broad roar with a deep floor
-    this.roar = this.layer(this.white, [['lowpass', 2900, 0.4], ['highpass', 160, 0.4]], true);
-    this.thunder = this.layer(this.brown, [['lowpass', 190, 0.8]], true);
-    // the room: nearly nothing
-    this.room = this.layer(this.pink, [['lowpass', 260, 0.5]], false, this.master);
+    // the whale close by: a weight of slow air
+    this.bulk = this.layer(this.brown, [['lowpass', 92, 1.1]], true);
+    // people talking in the streets and on the beach, too far off to catch a word
+    this.voices = this.layer(this.crowd(), [['bandpass', 900, 0.35]], true);
   }
 
   gain(v) {
@@ -131,26 +125,53 @@ export class Soundscape {
     return { level: level.gain, filter: made[0].frequency };
   }
 
+  /** Eleven seconds of a couple of dozen people talking at once. */
+  crowd() {
+    const rate = 22050, n = rate * 11, buf = this.ctx.createBuffer(2, n, rate);
+    const L = buf.getChannelData(0), R = buf.getChannelData(1);
+    for (let v = 0; v < 22; v++) {
+      const pitch = (this.rand() < 0.5 ? 105 : 190) * (0.85 + this.rand() * 0.4), pan = this.rand();
+      let i = (this.rand() * rate) | 0, phase = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+      while (i < n) {
+        // a run of syllables, then a breath
+        const words = 3 + ((this.rand() * 9) | 0);
+        for (let w = 0; w < words && i < n; w++) {
+          const len = ((0.09 + this.rand() * 0.16) * rate) | 0;
+          const f1 = 320 + this.rand() * 480, f2 = 950 + this.rand() * 1200, p = pitch * (0.9 + this.rand() * 0.3), breath = this.rand() * 0.5;
+          const r = 0.975, c1 = 2 * r * Math.cos((6.2832 * f1) / rate), c2 = 2 * r * Math.cos((6.2832 * f2) / rate);
+          for (let k = 0; k < len && i < n; k++, i++) {
+            phase += p / rate;
+            phase -= Math.floor(phase);
+            const x = (1 - 2 * phase) * (1 - breath) + (this.rand() * 2 - 1) * breath;
+            const y = x * 0.05 + c1 * y1 - r * r * y2, z = x * 0.05 + c2 * z1 - r * r * z2;
+            y2 = y1; y1 = y; z2 = z1; z1 = z;
+            const e = Math.sin((Math.PI * k) / len), o = (y + z * 0.5) * e * e * 0.13;
+            L[i] += o * (1 - pan);
+            R[i] += o * pan;
+          }
+          i += (this.rand() * 0.05 * rate) | 0;
+        }
+        i += ((0.3 + this.rand() * 1.8) * rate) | 0;
+      }
+    }
+    return buf;
+  }
+
   /**
    * Move the continuous layers toward a state, starting at time `at`.
-   * s = { speed 0..1, sea 0..1, falls 0..1, cave 0..1, outside 0..1, room 0..1, gust 0..1 }
+   * s = { speed 0..1, gust 0..1, sea 0..1, town 0..1, whale 0..1 }
    */
   set(s, at, glide = 0.12) {
     const to = (param, v) => param.setTargetAtTime(v, at, glide);
-    const open = 1 - s.cave * 0.82;
-    to(this.wind.level, (0.07 + s.speed * 0.3) * (0.75 + s.gust * 0.5) * open);
-    to(this.wind.filter, 260 + s.speed * 520 + s.gust * 140);
-    to(this.whistle.level, s.speed * s.speed * 0.11 * (0.5 + s.gust) * open);
-    to(this.whistle.filter, 950 + s.speed * 1200 + s.gust * 300);
-    to(this.buffet.level, s.speed * 0.2 * s.gust * open);
-    to(this.swell.level, s.sea * (0.15 + 0.08 * s.gust));
+    to(this.wind.level, (0.055 + s.speed * 0.16) * (0.7 + s.gust * 0.6));
+    to(this.wind.filter, 240 + s.speed * 380 + s.gust * 160);
+    to(this.whistle.level, s.speed * s.speed * 0.045 * (0.4 + s.gust));
+    to(this.whistle.filter, 850 + s.speed * 900 + s.gust * 300);
+    to(this.buffet.level, s.speed * 0.1 * s.gust);
+    to(this.swell.level, s.sea * (0.17 + 0.09 * s.gust));
     to(this.hiss.level, s.sea * s.sea * 0.05 * (0.6 + s.gust * 0.8));
-    to(this.roar.level, s.falls * 0.5);
-    to(this.thunder.level, s.falls * 0.42);
-    to(this.echo.gain, s.cave * 0.95);
-    to(this.air.frequency, 220 + 17800 * Math.pow(s.outside, 3));
-    to(this.outside.gain, Math.pow(s.outside, 1.3));
-    to(this.room.level, s.room * 0.022);
+    to(this.bulk.level, s.whale * 0.5);
+    to(this.voices.level, s.town * 0.34);
   }
 
   /** Route a one-shot to the mix with a pan position. */
@@ -181,12 +202,12 @@ export class Soundscape {
     return f;
   }
 
-  /** A wave hitting rock: a thud, then spray raining back down. */
-  crash(at, loud, pan) {
+  /** A wave on rock: a thud, then spray raining back down; with `long`, one that runs up the sand. */
+  crash(at, loud, pan, long = 1) {
     if (loud < 0.012) return;
     for (const [buffer, type, from, to, attack, length, level] of [
-      [this.brown, 'lowpass', 700, 120, 0.09, 1.5, 1.0],
-      [this.white, 'lowpass', 7000, 700, 0.28, 2.6, 0.42],
+      [this.brown, 'lowpass', 700, 120, 0.09 * long * long, 1.5 * long, 1.0],
+      [this.white, 'lowpass', 6000, 700, 0.28 * long * long, 2.6 * long, 0.36],
     ]) {
       const f = this.filter(type, from);
       f.frequency.setValueAtTime(from, at);
@@ -255,46 +276,75 @@ export class Soundscape {
     this.place(g, pan, this.air, 0.5);
   }
 
-  /** Drops spattering on the housing. */
-  spatter(at, loud) {
-    for (let i = 0; i < 46; i++) {
-      const t = at + Math.pow(this.rand(), 2) * 0.7;
-      const g = this.gain(0);
-      g.gain.setValueAtTime(loud * (0.2 + this.rand() * 0.8), t);
-      g.gain.exponentialRampToValueAtTime(0.0004, t + 0.02 + this.rand() * 0.03);
-      const f = this.filter('bandpass', 1800 + this.rand() * 5000, 3);
-      this.burst(t, 0.07, this.white).connect(f).connect(g);
-      this.place(g, this.rand() * 1.6 - 0.8, this.air, 0.2);
+  /**
+   * The whale's voice. A very low tone carries it; on top sits a moan with a throat's formants that slides as it goes,
+   * all of it swimming in echo off the hills. kind: 0 low call, 1 rising moan, 2 falling moan.
+   */
+  song(at, length, loud, pan, kind) {
+    if (loud < 0.01) return;
+    const ctx = this.ctx, end = at + length;
+    const voice = this.gain(0);
+    voice.gain.setValueAtTime(0, at);
+    voice.gain.linearRampToValueAtTime(loud, at + length * 0.3);
+    voice.gain.setValueAtTime(loud, at + length * 0.62);
+    voice.gain.linearRampToValueAtTime(0, end);
+    const base = [46, 58, 74][kind] * (0.97 + this.rand() * 0.06), last = [41, 92, 47][kind];
+    const glide = (param, k) => {
+      param.setValueAtTime(base * k, at);
+      param.setTargetAtTime(base * k * 1.07, at, length * 0.12);
+      param.setTargetAtTime(last * k, at + length * 0.36, length * 0.2);
+    };
+    // the part you feel
+    const sub = ctx.createOscillator(), subLevel = this.gain(0.62);
+    glide(sub.frequency, 1);
+    sub.connect(subLevel).connect(voice);
+    // the part you hear
+    const throat = this.filter('lowpass', 420, 1.2);
+    throat.frequency.setValueAtTime(240, at);
+    throat.frequency.linearRampToValueAtTime([420, 900, 620][kind], at + length * 0.45);
+    throat.frequency.linearRampToValueAtTime(220, end);
+    const wobble = ctx.createOscillator(), sway = this.gain(base * 0.035);
+    wobble.frequency.value = 3.1 + this.rand() * 1.4;
+    wobble.connect(sway);
+    const made = [sub, wobble];
+    for (const [k, level, type] of [[2, 0.3, 'sawtooth'], [3.01, 0.16, 'triangle'], [4.02, 0.12, 'sawtooth'], [6.03, 0.05, 'triangle']]) {
+      const o = ctx.createOscillator(), g = this.gain(level);
+      o.type = type;
+      glide(o.frequency, k);
+      sway.connect(o.frequency);
+      o.connect(g).connect(throat);
+      made.push(o);
     }
+    const nose = this.filter('peaking', 310, 3);
+    nose.gain.value = 9;
+    throat.connect(nose).connect(voice);
+    this.place(voice, pan, this.air, 2.4);
+    for (const o of made) { o.start(at); o.stop(end + 0.05); }
   }
 
-  /** One drop falling into still water under a rock roof. */
-  drip(at, loud, pan) {
-    const o = this.ctx.createOscillator();
-    const f = 700 + this.rand() * 900;
-    o.frequency.setValueAtTime(f, at);
-    o.frequency.exponentialRampToValueAtTime(f * 2.3, at + 0.055);
-    const g = this.gain(0);
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(loud, at + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0003, at + 0.11);
-    o.connect(g);
-    this.place(g, pan, this.air, 2.6);
-    o.start(at);
-    o.stop(at + 0.14);
+  /** A flock going up all at once. */
+  wings(at, length, loud, pan) {
+    for (let t = 0; t < length; t += 0.012 + this.rand() * 0.03) {
+      const g = this.gain(0), e = Math.sin(Math.PI * Math.pow(t / length, 0.45));
+      g.gain.setValueAtTime(0, at + t);
+      g.gain.linearRampToValueAtTime(loud * e * (0.25 + this.rand() * 0.75), at + t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0003, at + t + 0.055);
+      this.burst(at + t, 0.06, this.pink).connect(this.filter('bandpass', 500 + this.rand() * 1100, 1.1)).connect(g);
+      this.place(g, pan + (this.rand() - 0.5) * 0.7, this.air, 0.25);
+    }
   }
 
   /** The village church, a little way off. */
   bell(at, loud, pan) {
-    for (const [ratio, level, decay] of [[0.5, 0.5, 2.8], [1, 1, 2.1], [1.19, 0.55, 1.5], [1.5, 0.3, 1.1], [2.0, 0.45, 0.9], [2.66, 0.16, 0.55], [3.01, 0.1, 0.4]]) {
+    for (const [ratio, level, decay] of [[0.5, 0.55, 4.6], [1, 1, 3.4], [1.19, 0.55, 2.4], [1.5, 0.3, 1.7], [2.0, 0.45, 1.3], [2.66, 0.16, 0.55], [3.01, 0.1, 0.4]]) {
       const o = this.ctx.createOscillator();
-      o.frequency.value = 494 * ratio * (1 + (this.rand() - 0.5) * 0.004);
+      o.frequency.value = 311 * ratio * (1 + (this.rand() - 0.5) * 0.004);
       const g = this.gain(0);
       g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(loud * level, at + 0.006);
       g.gain.setTargetAtTime(0, at + 0.006, decay * 0.45);
       o.connect(g);
-      this.place(g, pan, this.air, 0.35);
+      this.place(g, pan, this.air, 0.6);
       o.start(at);
       o.stop(at + decay * 2.4);
     }
@@ -310,40 +360,5 @@ export class Soundscape {
       this.burst(at + t, 0.08, this.brown).connect(this.filter('lowpass', 210, 1.4)).connect(g);
       this.place(g, pan, this.air, 0);
     }
-  }
-
-  /** The glass of the bottle, as we pass out through it. */
-  ting(at, loud) {
-    for (const [f, level, decay] of [[1870, 1, 1.3], [4410, 0.4, 0.7], [6920, 0.16, 0.35]]) {
-      const o = this.ctx.createOscillator();
-      o.frequency.value = f;
-      const g = this.gain(0);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(loud * level, at + 0.008);
-      g.gain.setTargetAtTime(0, at + 0.01, decay * 0.4);
-      o.connect(g);
-      g.connect(this.master);
-      o.start(at);
-      o.stop(at + decay * 2.5);
-    }
-  }
-
-  /** A wall clock: the tick, and the slightly lower tock. */
-  tick(at, tock, loud) {
-    const g = this.gain(0);
-    g.gain.setValueAtTime(loud, at);
-    g.gain.exponentialRampToValueAtTime(0.0003, at + 0.028);
-    this.burst(at, 0.04, this.white).connect(this.filter('bandpass', tock ? 2150 : 2900, 7)).connect(g);
-    this.place(g, 0.45, this.master, 0);
-    // the wooden case answering
-    const o = this.ctx.createOscillator();
-    o.frequency.value = tock ? 410 : 520;
-    const k = this.gain(0);
-    k.gain.setValueAtTime(loud * 0.09, at);
-    k.gain.exponentialRampToValueAtTime(0.0002, at + 0.09);
-    o.connect(k);
-    this.place(k, 0.45, this.master, 0);
-    o.start(at);
-    o.stop(at + 0.12);
   }
 }

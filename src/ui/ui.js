@@ -16,7 +16,7 @@ export function createUI() {
   const touch = matchMedia('(pointer: coarse)').matches;
   let current = 'loading';
   // "click to steer with the mouse", until the visitor has done it once
-  const SEEN = 'bottle-sea:mouse-lock';
+  const SEEN = 'sky-whale:mouse-lock';
   let tip = !touch && 'requestPointerLock' in Element.prototype;
   try { tip &&= !localStorage.getItem(SEEN); } catch {}
   document.addEventListener('pointerlockchange', () => {
@@ -48,16 +48,17 @@ export function createUI() {
       $('clock').textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     },
     idle(yes) { $('film').classList.toggle('idle', yes); },
-    /** Free flight: are we at the windowsill, has the pilot touched anything yet, and are the controls live? */
-    flying(atWindow, moved, live) {
-      $('locktip').hidden = !tip || !live;
-      $('pull').textContent = atWindow ? 'dive back in' : 'pull back to the windowsill';
-      const hint = atWindow
-        ? 'the whole sea was in the bottle. dive back in and fly it yourself.'
-        : touch ? 'left thumb flies · right thumb looks around' : 'drag to look · W A S D to fly · space and C for up and down · shift to go fast';
+    /** Free flight: keeping the whale company or not, and has the pilot touched anything yet? */
+    flying(beside, moved) {
+      $('locktip').hidden = !tip;
+      const label = beside ? 'fly on your own' : 'fly next to the whale';
+      if ($('whale').textContent !== label) $('whale').textContent = label;
+      const hint = beside
+        ? (touch ? 'swipe to look at it from any side' : 'move the mouse to look at it from any side · W and S to go closer or further')
+        : touch ? 'left thumb flies · right thumb looks around' : 'W A S D to fly · mouse to look · space and C for up and down · shift to go faster';
       if ($('hint').textContent !== hint) $('hint').textContent = hint;
-      $('hint').classList.toggle('gone', !atWindow && moved);
-      $('lift').classList.toggle('on', !atWindow);
+      $('hint').classList.toggle('gone', moved);
+      $('lift').classList.add('on');
     },
     bind(on) {
       const click = (id, fn) => $(id).addEventListener('click', (e) => { e.currentTarget.blur(); fn(); });
@@ -65,7 +66,7 @@ export function createUI() {
       click('skip', on.fly);
       click('pause', on.toggle);
       click('tofree', on.fly);
-      click('pull', on.pull);
+      click('whale', on.whale);
       click('again', on.watch);
       for (const b of mutes) b.addEventListener('click', (e) => { e.currentTarget.blur(); on.mute(); });
       $('track').addEventListener('click', (e) => {
@@ -91,7 +92,7 @@ export function showFallback() {
   box.hidden = false;
   const video = box.querySelector('video');
   video.poster = $('poster').src;
-  video.src = 'media/bottle-sea-film.mp4';
+  video.src = 'media/sky-whale-film-x.mp4';
 }
 
 export function hideAll() {

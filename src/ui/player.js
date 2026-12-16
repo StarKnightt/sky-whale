@@ -1,33 +1,23 @@
-// The page's three states: the title over a living first frame, the film in real time with its sound, and
-// free flight inside the bottle with a way back out to the windowsill.
+// The page's three states: the title over the film's opening in slow motion, the film in real time with its sound,
+// and free flight in the same living world. Time never jumps: the whale goes on swimming wherever the film left it.
 import { FreeFlight } from './free.js';
-import { cameraAt, pullFrom, PULL_START, PULL_END } from '../film/camera.js';
-import { lightingAt, freeLighting, blendLighting } from '../film/light.js';
-import { revealFrom, revealAt } from '../film/timeline.js';
-import { FILM_LENGTH, SETTLE } from '../film/script.js';
+import { cameraAt, fit, FILM_LENGTH } from '../film/camera.js';
 import { renderSoundtrack, liveEars } from '../audio/score.js';
-import { clamp, lerp, smoothstep } from '../core/math.js';
+import { clamp, smoothstep } from '../core/math.js';
 
-// the pull-back in seconds, and how far along its own clock it travels
-const PULL_SECONDS = PULL_END - PULL_START;
-const PULL_SPAN = 7.4;
-const DIVE_TO = [[262, 13, 178], [168, 17, 62]];
-const DRY = { amount: 0, slide: 0 };
-
-export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
-  const flight = new FreeFlight(canvas);
+export function runPlayer({ ui, canvas, camera, draw, renderFilm, roofs, fade }) {
+  const flight = new FreeFlight(canvas, roofs);
   let mode = 'start';
-  let t = 0, playing = false;
-  let out = 0, outTarget = 0, drift = 0, light = null, before = null;
+  let t = 0, playing = false, opened = 0;
+  let before = null;
   let actx = null, master = null, source = null, ears = null, buffer = null, muted = false;
   let idleTimer = 0;
 
   // made quietly in the background so that play starts with sound
-  const soundtrack = () => renderSoundtrack().then((b) => {
+  setTimeout(() => renderSoundtrack().then((b) => {
     buffer = b;
     if (mode === 'film' && playing) startSound();
-  }).catch((e) => console.warn('[audio]', e));
-  setTimeout(soundtrack, 300);
+  }).catch((e) => console.warn('[audio]', e)), 300);
 
   const audio = () => {
     if (!actx) {
@@ -51,7 +41,7 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
     source.connect(master);
     source.start(0, clamp(t, 0, buffer.duration - 0.05));
   };
-  const hushEars = (quiet) => ears?.sound.master.gain.setTargetAtTime(quiet ? 0 : 0.9, actx.currentTime, 0.15);
+  const hushEars = (quiet) => ears?.sound.master.gain.setTargetAtTime(quiet ? 0 : 0.9, actx.currentTime, quiet ? 0.15 : 0.6);
 
   const wake = () => {
     ui.idle(false);
@@ -63,6 +53,7 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
     audio();
     mode = 'film';
     t = 0;
+    opened = 0;
     playing = true;
     flight.enabled = false;
     flight.release();
@@ -80,22 +71,13 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
     wake();
   }
 
-  function fly(atWindow = false) {
+  function fly() {
     audio();
     stopSound();
-    // taking over mid-flight starts you where the film camera is
-    if (mode === 'film' && !atWindow && t < PULL_START) {
-      const p = cameraAt(t, camera.aspect);
-      flight.lookAt(p.pos.toArray(), p.look.toArray());
-      light = lightingAt(t);
-    } else {
-      flight.lookAt(...DIVE_TO);
-      light = null;
-    }
-    out = atWindow || (mode === 'film' && t >= PULL_START) ? 1 : 0;
-    outTarget = atWindow ? 1 : 0;
-    drift = atWindow ? FILM_LENGTH - SETTLE : 0;
+    // you start exactly where the film camera is
+    flight.takeOver(fit(cameraAt(Math.min(t, FILM_LENGTH)), camera.aspect));
     mode = 'free';
+    before = null;
     flight.enabled = true;
     flight.moved = false;
     ears ??= liveEars(actx, master);
@@ -106,11 +88,10 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
   ui.bind({
     watch,
     toggle,
-    fly: () => fly(false),
-    pull: () => {
-      outTarget = outTarget > 0.5 ? 0 : 1;
-      if (outTarget === 1 && out === 0) drift = 0;
-      flight.release();
+    fly,
+    whale: () => {
+      flight.company(!flight.beside);
+      flight.moved = false;
     },
     mute: () => {
       muted = !muted;
@@ -128,11 +109,13 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
   addEventListener('pointermove', () => mode === 'film' && wake());
   canvas.addEventListener('pointerup', () => mode === 'film' && toggle());
   addEventListener('keydown', (e) => {
-    if (mode === 'film' && e.code === 'Space' && !e.target.closest?.('button')) {
+    if (e.target.closest?.('button, a')) return;
+    if (mode === 'film' && e.code === 'Space') {
       e.preventDefault();
       toggle();
     }
-    if (mode === 'start' && e.code === 'Enter' && !e.target.closest?.('button')) watch();
+    if (mode === 'start' && e.code === 'Enter') watch();
+    if (mode === 'free' && e.code === 'KeyF') flight.company(!flight.beside);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -141,48 +124,34 @@ export function runPlayer({ ui, canvas, camera, draw, renderFilm }) {
     } else actx?.resume();
   });
 
-  let last = null, clock = 0;
+  let last = null;
   const loop = (now) => {
     const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
-    clock += dt;
+    opened += dt;
 
     if (mode === 'start') {
-      draw({
-        time: 200 + clock, light: lightingAt(0.4), pose: cameraAt(0.4, camera.aspect), near: 0.6,
-        reveal: revealAt(0), shutter: 0, wet: DRY, free: true,
-      });
+      // the opening, barely moving, for as long as the visitor takes
+      t = Math.min(6, t + dt * 0.13);
+      fade(1);
+      renderFilm(t, { shutter: 0 });
     } else if (mode === 'film') {
       if (playing) t += dt;
+      fade(smoothstep(0, 0.35, opened));
       if (t >= FILM_LENGTH) {
-        fly(true);
+        fly();
       } else {
-        renderFilm(t, playing ? {} : { shutter: 0 });
+        renderFilm(t, { shutter: playing ? 0.5 : 0 });
         ui.progress(t, FILM_LENGTH);
       }
     } else {
-      // free flight
-      const step = dt / PULL_SECONDS * 1.25;
-      out = outTarget > out ? Math.min(outTarget, out + step) : Math.max(outTarget, out - step);
-      flight.enabled = out === 0;
-      if (out === 0) flight.update(dt);
-      drift = out >= 1 ? drift + dt : drift;
-
-      const here = freeLighting(flight.pos);
-      light = light ? blendLighting(light, here, 1 - Math.exp(-dt * 0.9)) : here;
-      const r = 40 + out * PULL_SPAN;
-      const morning = smoothstep(40.2, 44.5, r);
-      const L = morning > 0 ? blendLighting(light, lightingAt(PULL_END + 1), morning) : light;
-      const from = flight.pose(camera.aspect);
-      // the slow drift at the window runs out gently so a visitor can leave the page open
-      const pose = out > 0 ? pullFrom(from, out, 14 * Math.sin(Math.min(drift / 14, Math.PI / 2)), camera.aspect) : from;
-      draw({
-        time: 200 + clock, light: L, pose, prevPose: before || pose, near: lerp(0.6, 40, smoothstep(41.8, 46, r)),
-        reveal: revealFrom(r), shutter: 0.55, wet: DRY, free: true,
-      });
+      t += dt;
+      flight.update(dt, t);
+      const pose = fit(flight.pose(), camera.aspect);
+      draw({ time: t, pose, prevPose: before || pose, shutter: 0.4, free: true });
       before = pose;
-      ears.update(pose, dt, out);
-      ui.flying(outTarget > 0.5, flight.moved, flight.enabled);
+      ears.update(pose, t, dt);
+      ui.flying(flight.beside, flight.moved);
     }
     requestAnimationFrame(loop);
   };

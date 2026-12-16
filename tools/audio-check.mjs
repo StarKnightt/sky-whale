@@ -15,10 +15,10 @@ const page = await browser.newPage({ viewport: { width: 320, height: 180 } });
 const errors = watchPage(page);
 await page.goto(`${base}/?hud=0&t=0&q=low`);
 await assertGPU(page);
-await page.waitForFunction(() => window.__bs?.ready || window.__bsError, null, { timeout: 180000 });
+await page.waitForFunction(() => window.__sw?.ready || window.__swError, null, { timeout: 180000 });
 const started = Date.now();
 const b64 = await page.evaluate(async () => {
-  const bytes = await window.__bs.soundtrack();
+  const bytes = await window.__sw.soundtrack();
   return new Promise((resolve) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result.split(',')[1]);
@@ -32,7 +32,7 @@ if (errors.length) await bye(1, errors.join('\n'));
 
 const whole = spawnSync('ffmpeg', ['-i', wav, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
 console.log(whole.slice(whole.lastIndexOf('Summary:')).trim());
-for (let t = 0; t < 89; t += 5) {
+for (let t = 0; t < 58; t += 5) {
   const r = spawnSync('ffmpeg', ['-ss', String(t), '-t', '5', '-i', wav, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
   const mean = r.match(/mean_volume: (\S+)/)?.[1], max = r.match(/max_volume: (\S+)/)?.[1];
   console.log(`${String(t).padStart(3)}-${t + 5} s  mean ${mean} dB  max ${max} dB`);

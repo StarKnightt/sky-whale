@@ -50,4 +50,16 @@ export class Heights {
     renderer.render(scene, cam);
     renderer.setRenderTarget(null);
   }
+
+  /** Bring the map back from the GPU, so free flight knows where the roofs are. */
+  async readBack(renderer) {
+    const w = this.rt.width, h = this.rt.height;
+    const px = await renderer.readRenderTargetPixelsAsync(this.rt, 0, 0, w, h), row = px.length / h;
+    const half = THREE.DataUtils.fromHalfFloat, data = new Float32Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[j * w + i] = half(px[j * row + i * 4]);
+    this.at = (x, z) => {
+      const i = Math.round(((x - BOX.x) / BOX.w) * w - 0.5), j = Math.round(((z - BOX.z) / BOX.d) * h - 0.5);
+      return i < 0 || j < 0 || i >= w || j >= h ? 0 : data[j * w + i];
+    };
+  }
 }

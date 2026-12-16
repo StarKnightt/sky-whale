@@ -1,15 +1,19 @@
-// Flying the drone yourself: keys and mouse, or two thumbs. It leans into turns like the film camera, and the
-// rock is solid.
+// Flying the drone yourself: keys and mouse, or two thumbs. It leans into turns like the film camera, houses and
+// hills are solid, and it can also be told to keep company with the whale.
 import * as THREE from 'three/webgpu';
-import { column, islandSDF, groundHeight, villageWeight } from '../world/island.js';
+import { groundHeight } from '../world/land.js';
+import { pathAt, tangentAt, travel } from '../whale/swim.js';
+import { LENGTH } from '../whale/anatomy.js';
 
 const clamp = (v, a = -1, b = 1) => Math.min(b, Math.max(a, v));
-const sdf = (x, y, z) => islandSDF(x, y, z, column(x, z));
+const REACH = 780, CEILING = 330, ROOM = 1.7;
 
 export class FreeFlight {
-  constructor(surface) {
+  /** `roofs(x, z)` is how high the town stands at a point, or 0 outside it. */
+  constructor(surface, roofs) {
     this.surface = surface;
-    this.pos = new THREE.Vector3();
+    this.roofs = roofs;
+    this.pos = new THREE.Vector3(60, 66, 40);
     this.vel = new THREE.Vector3();
     this.yaw = 0;
     this.pitch = 0;
@@ -21,7 +25,10 @@ export class FreeFlight {
     this.keys = new Set();
     this.enabled = false;
     this.moved = false;
-    this.lookAt([262, 13, 178], [168, 17, 62]);
+    // keeping company: 0 = on your own, 1 = beside the whale
+    this.beside = false;
+    this.join = 1;
+    this.orbit = { round: 1.25, up: 0.1, far: 30 };
 
     addEventListener('keydown', (e) => {
       // browsers release a locked mouse on Esc by themselves; this covers any that leave it to the page
@@ -33,6 +40,17 @@ export class FreeFlight {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.release());
 
+    const steer = (dx, dy) => {
+      if (this.beside) {
+        this.orbit.round -= dx;
+        this.orbit.up = clamp(this.orbit.up + dy, -0.95, 1.2);
+      } else {
+        this.yaw += dx;
+        this.pitch = clamp(this.pitch + dy, -1.35, 1.35);
+        this.turn += dx;
+      }
+      this.moved = true;
+    };
     const pointers = new Map();
     // A mouse click locks the pointer, so it can steer for ever without running into the edge of the screen. Esc,
     // which the browser handles itself, gives it back. Fingers and pens never lock.
@@ -54,12 +72,7 @@ export class FreeFlight {
       surface.requestPointerLock?.()?.catch(() => {});
     });
     document.addEventListener('mousemove', (e) => {
-      if (!this.enabled || !locked()) return;
-      const dx = e.movementX * 0.0024;
-      this.yaw += dx;
-      this.pitch = clamp(this.pitch + e.movementY * 0.0022, -1.35, 1.35);
-      this.turn += dx;
-      this.moved = true;
+      if (this.enabled && locked()) steer(e.movementX * 0.0024, e.movementY * 0.0022);
     });
     surface.addEventListener('pointermove', (e) => {
       const p = pointers.get(e.pointerId);
@@ -67,16 +80,13 @@ export class FreeFlight {
       if (p.move) {
         this.stick.x = clamp((e.clientX - p.x) / 60);
         this.stick.y = clamp((e.clientY - p.y) / 60);
+        this.moved = true;
       } else {
         const k = e.pointerType === 'touch' ? 1.5 : 1;
-        const dx = (e.clientX - p.x) * 0.0036 * k;
-        this.yaw += dx;
-        this.pitch = clamp(this.pitch + (e.clientY - p.y) * 0.003 * k, -1.35, 1.35);
-        this.turn += dx;
+        steer((e.clientX - p.x) * 0.0036 * k, (e.clientY - p.y) * 0.003 * k);
         p.x = e.clientX;
         p.y = e.clientY;
       }
-      this.moved = true;
     });
     const end = (e) => {
       if (pointers.get(e.pointerId)?.move) this.stick.x = this.stick.y = 0;
@@ -85,7 +95,9 @@ export class FreeFlight {
     surface.addEventListener('pointerup', end);
     surface.addEventListener('pointercancel', end);
     surface.addEventListener('wheel', (e) => {
-      if (this.enabled) this.pace = clamp(this.pace * Math.exp(-e.deltaY * 0.001), 0.3, 3.5);
+      if (!this.enabled) return;
+      if (this.beside) this.orbit.far = clamp(this.orbit.far * Math.exp(e.deltaY * 0.0008), 17, 75);
+      else this.pace = clamp(this.pace * Math.exp(-e.deltaY * 0.001), 0.3, 3.5);
     }, { passive: true });
   }
 
@@ -95,13 +107,21 @@ export class FreeFlight {
     if (document.pointerLockElement === this.surface) document.exitPointerLock();
   }
 
-  lookAt(from, to) {
-    this.pos.set(...from);
-    const d = new THREE.Vector3(...to).sub(this.pos).normalize();
+  /** Take over from a film pose, so there is never a jump. */
+  takeOver({ pos, look, fov }) {
+    this.pos.copy(pos);
+    this.aim(look);
+    this.vel.set(0, 0, 0);
+    this.fov = fov;
+    this.beside = false;
+    this.join = 1;
+  }
+
+  aim(look) {
+    const d = look.clone().sub(this.pos).normalize();
     // yaw is measured so that dragging right turns right: forward = (sin yaw, _, -cos yaw)
     this.yaw = Math.atan2(d.x, -d.z);
-    this.pitch = -Math.asin(d.y);
-    this.vel.set(0, 0, 0);
+    this.pitch = -Math.asin(clamp(d.y));
   }
 
   forward(out = new THREE.Vector3()) {
@@ -109,12 +129,48 @@ export class FreeFlight {
     return out.set(Math.sin(this.yaw) * c, -Math.sin(this.pitch), -Math.cos(this.yaw) * c);
   }
 
-  update(dt) {
+  /** Start or stop keeping the whale company. */
+  company(yes) {
+    if (yes === this.beside) return;
+    this.beside = yes;
+    if (yes) {
+      this.from = { pos: this.pos.clone(), look: this.forward().multiplyScalar(60).add(this.pos) };
+      this.join = 0;
+      this.orbit.far = 30;
+      this.orbit.up = 0.1;
+      this.orbit.round = 1.25;
+    } else this.vel.set(0, 0, 0);
+  }
+
+  update(dt, t) {
     const k = (...codes) => (codes.some((c) => this.keys.has(c)) ? 1 : 0);
     const ahead = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown') - this.stick.y;
     const side = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + this.stick.x;
     const rise = k('Space', 'KeyE') - k('KeyC', 'KeyQ') + this.lift;
     if (ahead || side || rise) this.moved = true;
+    this.fov += (62 - (this.fov ?? 62)) * (1 - Math.exp(-dt * 0.8));
+    const fast = k('ShiftLeft', 'ShiftRight') ? 2.6 : 1;
+
+    if (this.beside) {
+      const o = this.orbit;
+      o.far = clamp(o.far * Math.exp(-ahead * dt * 0.7 * fast), 17, 75);
+      o.round += side * dt * 0.5 * fast;
+      o.up = clamp(o.up + rise * dt * 0.5 * fast, -0.95, 1.2);
+      const d = travel(t) - 0.3 * LENGTH, mid = pathAt(d), f = tangentAt(d).setY(0).normalize();
+      const r = new THREE.Vector3(-f.z, 0, f.x);
+      // further off ahead and behind than at its side: it is a long animal
+      const along = Math.cos(o.round), far = o.far * (1 + 0.45 * along * along);
+      const want = mid.clone().addScaledVector(f, along * Math.cos(o.up) * far).addScaledVector(r, Math.sin(o.round) * Math.cos(o.up) * far);
+      want.y += Math.sin(o.up) * far;
+      this.join = Math.min(1, this.join + dt / 3.2);
+      const e = this.join * this.join * (3 - 2 * this.join);
+      const look = mid.clone().addScaledVector(f, 5);
+      this.pos.copy(this.from.pos).lerp(want, e);
+      this.collide(this.pos.clone());
+      this.aim(this.from.look.clone().lerp(look, e));
+      this.roll += (0 - this.roll) * (1 - Math.exp(-dt * 4));
+      return;
+    }
 
     const f = this.forward();
     const want = f.clone().multiplyScalar(ahead);
@@ -122,46 +178,47 @@ export class FreeFlight {
     want.z += Math.sin(this.yaw) * side;
     want.y += rise;
     if (want.lengthSq() > 1) want.normalize();
-    want.multiplyScalar(24 * this.pace * (k('ShiftLeft', 'ShiftRight') ? 2.6 : 1));
+    want.multiplyScalar(17 * this.pace * fast);
     this.vel.lerp(want, 1 - Math.exp(-dt * 2.6));
+    const before = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);
-    this.collide();
+    this.collide(before);
+    this.keepOff(t);
 
-    const lean = clamp((this.turn / Math.max(dt, 0.001)) * 6, -16, 16) + side * 7;
+    const lean = clamp((this.turn / Math.max(dt, 0.001)) * 6, -16, 16) + side * 6;
     this.roll += (lean - this.roll) * (1 - Math.exp(-dt * 4));
     this.turn = 0;
   }
 
-  collide() {
+  /** Highest solid thing within a drone's width of (x, z). */
+  top(x, z) {
+    let h = Math.max(0.6, groundHeight(x, z));
+    for (const [a, b] of [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) h = Math.max(h, this.roofs(x + a, z + b));
+    return h + ROOM;
+  }
+
+  collide(before) {
     const p = this.pos;
-    p.y = Math.max(p.y, 1.5);
-    for (let i = 0; i < 3; i++) {
-      const d = sdf(p.x, p.y, p.z);
-      if (d >= 1.8) break;
-      const e = 0.7;
-      const n = new THREE.Vector3(
-        sdf(p.x + e, p.y, p.z) - sdf(p.x - e, p.y, p.z),
-        sdf(p.x, p.y + e, p.z) - sdf(p.x, p.y - e, p.z),
-        sdf(p.x, p.y, p.z + e) - sdf(p.x, p.y, p.z - e),
-      ).normalize();
-      p.addScaledVector(n, Math.min(3, 1.8 - d));
+    // a wall stops you, a slope or a low roof lifts you
+    if (this.top(p.x, p.z) > p.y + 1.5) {
+      if (this.top(before.x, p.z) <= p.y + 1.5) p.x = before.x;
+      else if (this.top(p.x, before.z) <= p.y + 1.5) p.z = before.z;
+      else if (this.top(before.x, before.z) <= p.y + 1.5) { p.x = before.x; p.z = before.z; }
     }
-    // over the houses, not through them
-    if (villageWeight(p.x, p.z) > 0.55) {
-      const ground = groundHeight(p.x, p.z, 70);
-      if (ground > 1.6) p.y = Math.max(p.y, ground + 10);
-    }
-    // and inside the glass
-    p.x = clamp(p.x, -700, 470);
-    const r = Math.hypot(p.y - 100, p.z);
-    if (r > 285) {
-      p.y = 100 + ((p.y - 100) * 285) / r;
-      p.z *= 285 / r;
+    p.y = clamp(Math.max(p.y, this.top(p.x, p.z)), 1.5, CEILING);
+    const r = Math.hypot(p.x, p.z);
+    if (r > REACH) { p.x *= REACH / r; p.z *= REACH / r; }
+  }
+
+  /** The whale is solid too. */
+  keepOff(t) {
+    for (let s = 0; s <= 1.0001; s += 0.1) {
+      const c = pathAt(travel(t) - s * LENGTH), room = 8.5 - 4 * Math.abs(s - 0.35), d = this.pos.distanceTo(c);
+      if (d < room && d > 0.01) this.pos.sub(c).multiplyScalar(room / d).add(c);
     }
   }
 
-  pose(aspect) {
-    const fov = aspect < 1.2 ? Math.min(96, (Math.atan(Math.tan((66 * Math.PI) / 360) * 1.25 / Math.max(aspect, 0.45)) * 360) / Math.PI) : 66;
-    return { pos: this.pos.clone(), look: this.forward().multiplyScalar(100).add(this.pos), roll: -this.roll, fov };
+  pose() {
+    return { pos: this.pos.clone(), look: this.forward().multiplyScalar(100).add(this.pos), roll: -this.roll, fov: this.fov ?? 62 };
   }
 }

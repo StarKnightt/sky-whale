@@ -3,7 +3,6 @@
 import * as THREE from 'three/webgpu';
 import { wgslFn, texture, sampler, uniform, screenCoordinate } from 'three/tsl';
 import { makePass, runPass, makeTarget } from '../core/gpu.js';
-import { shutterAt } from './timeline.js';
 
 const share = wgslFn(/* wgsl */`
 fn share(p: vec2f, res: vec2f, src: texture_2d<f32>, s: sampler, weight: f32) -> vec4f {
@@ -18,8 +17,8 @@ fn shrink(p: vec2f, res: vec2f, src: texture_2d<f32>, s: sampler) -> vec4f {
 }
 `);
 
-export function createRecorder({ renderer, post, reveal, camera, prevCamera, renderFilm }) {
-  let key = '';
+export function createRecorder({ renderer, post, camera, prevCamera, renderFilm }) {
+  let key = '', last = -1;
   let frame, sum, out, addPass, shrinkPass;
   const weight = uniform(1);
 
@@ -29,7 +28,6 @@ export function createRecorder({ renderer, post, reveal, camera, prevCamera, ren
     key = next;
     camera.aspect = prevCamera.aspect = w / h;
     post.setSize(w * scale, h * scale);
-    reveal.setSize(w * scale, h * scale, post.u);
     frame = makeTarget(w * scale, h * scale);
     sum = makeTarget(w * scale, h * scale);
     out = makeTarget(w, h, { type: THREE.UnsignedByteType });
@@ -44,7 +42,12 @@ export function createRecorder({ renderer, post, reveal, camera, prevCamera, ren
   /** Film frame at time t as RGBA bytes, top row first. */
   return async function record(t, { width = 1920, height = 1080, scale = 2, samples = 4 } = {}) {
     setup(width, height, scale);
-    const shutter = shutterAt(t);
+    const shutter = 0.5;
+    // the clouds build on the frames before: after a jump in time, play up to this one first
+    if (last < 0 || t - last > 0.05 || t < last) {
+      for (let i = 24; i > 0; i--) renderFilm(Math.max(0, t - i / 60), { shutter: 0, output: frame, reset: i === 24 });
+    }
+    last = t;
     weight.value = 1 / samples;
     renderer.setRenderTarget(sum);
     renderer.setClearColor(0x000000, 0);

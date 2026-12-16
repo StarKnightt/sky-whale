@@ -64,6 +64,7 @@ export class World {
     });
     console.log(`[town] ${this.town.roofs.length} houses in ${this.buildings.length} blocks, ${(verts / 1e6).toFixed(2)}M vertices`);
     this.heights.render(r, [this.terrain, ...this.buildings]);
+    await this.heights.readBack(r);
 
     progress(0.7, 'planting the hills');
     await breathe();

@@ -3,6 +3,14 @@
 // played two ways: scheduled ahead for the film (rendered offline), or steered live in free flight.
 import { rng } from '../core/math.js';
 
+// The loops take a tenth of a second to make. The film's soundtrack makes them while the page loads, and free flight
+// plays the same ones, so nothing stalls at the moment the film hands over.
+const loops = new Map();
+const once = (key, make) => {
+  if (!loops.has(key)) loops.set(key, make());
+  return loops.get(key);
+};
+
 export class Soundscape {
   constructor(ctx, output = ctx.destination) {
     this.ctx = ctx;
@@ -27,16 +35,16 @@ export class Soundscape {
     this.air.connect(this.master);
 
     const reverb = ctx.createConvolver();
-    reverb.buffer = this.impulse(4.6, 2.6);
+    reverb.buffer = once(`room ${ctx.sampleRate}`, () => this.impulse(4.6, 2.6)); // has to match the context's own rate
     this.echo = this.gain(0.3);
     this.echo.connect(reverb);
     const wet = this.gain(0.9);
     reverb.connect(wet);
     wet.connect(this.air);
 
-    this.white = this.noise('white');
-    this.pink = this.noise('pink');
-    this.brown = this.noise('brown');
+    this.white = once('white', () => this.noise('white'));
+    this.pink = once('pink', () => this.noise('pink'));
+    this.brown = once('brown', () => this.noise('brown'));
 
     // wind: a body, a whistle that rises with speed, and the thump of it on the microphone
     this.wind = this.layer(this.pink, [['bandpass', 420, 0.55]]);
@@ -48,7 +56,7 @@ export class Soundscape {
     // the whale close by: a weight of slow air
     this.bulk = this.layer(this.brown, [['lowpass', 92, 1.1]], true);
     // people talking in the streets and on the beach, too far off to catch a word
-    this.voices = this.layer(this.crowd(), [['bandpass', 900, 0.35]], true);
+    this.voices = this.layer(once('crowd', () => this.crowd()), [['bandpass', 900, 0.35]], true);
   }
 
   gain(v) {

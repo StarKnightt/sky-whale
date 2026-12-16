@@ -3,9 +3,8 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Everything is built, all five critic rounds are done, `RENDER-READY.md` is written. WAITING for `F:\sky-whale\GO.txt` (look every 60 s). Do NOT start the film render before that file exists.
-After GO: 1 `node tools/record.mjs` (about 1 hour, 0.95-1.04 s per frame, 3,480 frames; run it again if it is cut off, finished 10 s pieces are kept). 2 four or five stills, the reel `media/reel.webp`, the OG image, a fresh `src/ui/poster.jpg` (it still shows the old whale).
-3 README.md from `.shots/README-draft.md` (fill PERFORMANCE_TABLE, WEAK_LIST and CREDITS_TABLE; counts from `node .shots/log.mjs`). 4 `pnpm build` for the root index.html, check the `.github` pages setup. 5 DONE.md (whale made in Blender). 6 local commit. Never push, never create the repo.
+Nothing left to build. The film was rendered after GO on 2026-12-16 (48.2 minutes), README.md and DONE.md are written, everything is committed locally.
+Prasen checks it, creates the repo and pushes. Never push from here. What to improve next is at the end of DONE.md.
 
 ## Declare
 - WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 40 m long, swimming through the air over it.
@@ -108,3 +107,9 @@ Minor ones fixed: nothing grows on the sand, trails stay on the fin tips, a real
 NOT fixed: fluke top and dorsal fin, cloud scraps, tower tiles, harbour flecks, whale outline, far peaks, dotted bushes. No separate critic has seen this last set of fixes: five rounds was the limit.
 Last touch after looking at the contact sheet: the sunny side of the clouds is gold and pink like the photos (they were nearly white).
 After it, on the final build: flight-check PASS (nearest wall 2 m, whale 9.8 m, nearest flyer 21.6 m), world-check nothing to fix (27 photos), at most 13.9 ms a frame at 1080p (t=4), ui-check and lock-check pass.
+
+## After GO
+Film: 3,480 frames, 48.2 minutes, no errors. No black or frozen frames, and the six pieces join without a jump. X copy 39.5 Mbps H.264 High + AAC 256k.
+Then: five stills, social image, moving preview, new poster, link preview tags. Two stutters fixed in the sound code (about 155 ms after play, about 130 ms when the film hands over to free flight):
+the soundtrack is levelled in small steps and free flight reuses the film's noise loops. Old and new soundtrack differ no more than two renders of the same build do.
+Final build: at most 13.3 ms a frame at 1080p (t=4), 150 fps on average played through, ui-check and lock-check pass, works from a sub-folder, from disk and without WebGPU.

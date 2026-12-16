@@ -1,5 +1,7 @@
 # Ready to render: sky whale
 
+> **Update, 16 December 2026:** you gave the go at 16:46 and the film is rendered. See [DONE.md](DONE.md). The text below is from before the render.
+
 **To start it:** create `F:\sky-whale\GO.txt`.
 
 ```powershell

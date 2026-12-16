@@ -106,13 +106,18 @@ export function renderSoundtrack(sampleRate = 44100) {
     const ctx = new OfflineAudioContext(2, Math.ceil(FILM_LENGTH * sampleRate), sampleRate);
     schedule(new Soundscape(ctx));
     const buf = await ctx.startRendering();
+    // levelled a little at a time: the film may already be playing, and one long pass would hold up a frame
+    const sides = [buf.getChannelData(0), buf.getChannelData(1)], STRIDE = 1 << 18;
+    const inSteps = async (fn) => {
+      for (const d of sides) for (let a = 0; a < d.length; a += STRIDE) {
+        fn(d, a, Math.min(d.length, a + STRIDE));
+        await new Promise((r) => setTimeout(r));
+      }
+    };
     let peak = 0;
-    for (let c = 0; c < 2; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+    await inSteps((d, a, b) => { for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(d[i])); });
     const k = 0.89 / Math.max(peak, 0.2);
-    for (let c = 0; c < 2; c++) {
-      const d = buf.getChannelData(c);
-      for (let i = 0; i < d.length; i++) d[i] *= k;
-    }
+    await inSteps((d, a, b) => { for (let i = a; i < b; i++) d[i] *= k; });
     console.log(`[audio] soundtrack ${buf.duration.toFixed(1)} s, peak before level ${peak.toFixed(2)}`);
     return buf;
   })();

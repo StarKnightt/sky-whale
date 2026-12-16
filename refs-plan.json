@@ -1,0 +1,14 @@
+{
+  "hero": ["Mediterranean harbour town aerial golden hour", "coastal town hillside aerial view sunset harbour", "Procida aerial", "Camogli aerial view"],
+  "town": ["Positano hillside colourful houses", "Procida Corricella colourful houses", "Menton old town colourful houses", "terracotta roofs aerial old town sea"],
+  "street": ["narrow stepped street Italian seaside village", "Liguria carruggio stairs laundry", "stepped alley laundry lines Mediterranean town"],
+  "whaleside": ["humpback whale underwater side view", "Megaptera novaeangliae underwater", "humpback whale and calf underwater"],
+  "whalebreach": ["humpback whale breaching", "humpback whale breach throat grooves", "Megaptera novaeangliae breach"],
+  "whaleskin": ["humpback whale barnacles close up", "humpback whale head tubercles", "humpback whale eye"],
+  "fluke": ["humpback whale fluke sunset", "humpback whale tail fluke", "whale tail backlit"],
+  "clouds": ["cumulus clouds golden hour", "cumulus congestus sunset lit", "towering cumulus sunset pink"],
+  "beams": ["crepuscular rays sea clouds", "crepuscular rays sunset cumulus", "sun beams through clouds over ocean"],
+  "sea": ["sun glitter sea aerial", "golden sea sunset aerial view water", "sunglint ocean waves from above"],
+  "harbour": ["harbour breakwater lighthouse aerial", "fishing harbour boats aerial Mediterranean", "lighthouse breakwater sunset"],
+  "beach": ["beach umbrellas aerial view Italy", "sandy beach umbrellas town Mediterranean aerial"]
+}

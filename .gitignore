@@ -1,0 +1,14 @@
+﻿run-build.ps1
+GO.txt
+refs/
+node_modules/
+.shots/
+.film/
+
+.world-check/
+dist/
+candidates/
+*.log
+candidates2/
+candidates3/
+candidates4/

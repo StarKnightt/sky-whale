@@ -1,0 +1,180 @@
+// The far sky: real cumulus marched once, slowly and well, into a dome. It stands kilometres off, so nothing is
+// lost by not re-marching it, and the sea mirrors exactly what is overhead.
+import * as THREE from 'three/webgpu';
+import { wgslFn, texture, texture3D, sampler, uniform, screenCoordinate, positionWorld } from 'three/tsl';
+import { config } from '../config.js';
+import { U } from '../core/uniforms.js';
+import { makePass, makeTarget } from '../core/gpu.js';
+import { skyLib } from './lib.js';
+
+const bakeFn = wgslFn(/* wgsl */`
+fn domeBake(p: vec2f, size: vec2f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, steps: f32) -> vec4f {
+  let uv = p / size;
+  let az = (uv.x - 0.5) * 6.28318530718;
+  let el = uv.y * uv.y * 1.57079632679;
+  let d = vec3f(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
+  let mu = dot(d, SUN);
+
+  // high torn cirrus first, it lies behind everything
+  let hi = d * shell(d.y, 8.2);
+  let wind = normalize(vec2f(0.82, -0.57));
+  let u = dot(hi.xz, wind);
+  var v = dot(hi.xz, vec2f(-wind.y, wind.x));
+  v += (textureSampleLevel(shape, s, vec3f(u * 0.021, 0.2, v * 0.034), 0.0).a - 0.5) * 7.0;
+  let veil = smoothstep(0.5, 0.72, textureSampleLevel(shape, s, vec3f(u * 0.017 + 0.3, 0.83, v * 0.034), 0.0).a);
+  let f1 = textureSampleLevel(det, s, vec3f(u * 0.035, 0.31, v * 0.31), 0.0).a;
+  let f2 = textureSampleLevel(det, s, vec3f(u * 0.11 + 0.5, 0.67, v * 0.83), 0.0).a;
+  let ci = veil * smoothstep(0.34, 0.78, f1 * 0.62 + f2 * 0.38) * 0.42 * smoothstep(0.05, 0.22, el);
+  var ciC = mix(vec3f(0.62, 0.56, 0.6), vec3f(1.5, 1.0, 0.66), pow(mu * 0.5 + 0.5, 2.0));
+  ciC += SUNCOL * pow(max(mu, 0.0), 12.0) * 0.18;
+  var back = vec4f(ciC * ci, ci);
+
+  // the cumulus, kilometres
+  let t0 = shell(d.y, 0.95);
+  let t1 = min(shell(d.y, 3.5), 60.0);
+  let n = i32(steps);
+  let seg = min((t1 - t0) / f32(n), 0.2);
+  let j = fract(52.9829189 * fract(dot(floor(p), vec2f(0.06711056, 0.00583715))));
+  let phase0 = mix(hg(mu, 0.72), hg(mu, -0.2), 0.45);
+  let phase1 = mix(hg(mu, 0.36), hg(mu, -0.1), 0.45);
+  var T = 1.0;
+  var col = vec3f(0.0);
+  var t = t0 + seg * j;
+  var seen = 0.0;
+  var seenW = 0.0;
+  for (var i = 0; i < n * 3; i++) {
+    if (t > t1 || T < 0.015) { break; }
+    let q = d * t;
+    let dens = cumulus(q, shape, det, s, 1.0);
+    if (dens > 0.002) {
+      var od = 0.0;
+      var st = 0.035;
+      var lp = q;
+      for (var k = 0; k < 8; k++) {
+        lp += SUN * st;
+        od += cumulus(lp, shape, det, s, 0.0) * st;
+        st *= 1.5;
+      }
+      od *= 24.0;
+      let hf = clamp((alt(q) - 0.95) / 1.6, 0.0, 1.0);
+      let sun1 = exp(-od) * phase0 * 5.0 + exp(-od * 0.3) * phase1 * 2.1 + exp(-od * 0.08) * 0.075;
+      // open sky above, warm haze-lit air below
+      let amb = mix(vec3f(0.3, 0.255, 0.27), vec3f(0.4, 0.42, 0.52), hf) * (0.5 + 0.5 * hf);
+      let lum = SUNCOL * sun1 + amb * 0.95;
+      let stepT = exp(-dens * seg * 24.0);
+      let w = T * (1.0 - stepT);
+      col += lum * w;
+      seen += t * w;
+      seenW += w;
+      T *= stepT;
+      t += seg;
+    } else {
+      t += seg * 1.6;
+    }
+  }
+  var a = 1.0 - T;
+  // air in front of them
+  let far = 1.0 - exp(-max(seen / max(seenW, 1e-4) - 1.0, 0.0) * 0.06);
+  let hz = atmos(normalize(vec3f(d.x, max(d.y, 0.02), d.z)));
+  col = mix(col, hz * a, far);
+  var out = vec4f(col + back.rgb * T, a + back.a * T);
+  return out * smoothstep(0.002, 0.03, el);
+}
+fn hg(mu: f32, g: f32) -> f32 {
+  let g2 = g * g;
+  return (1.0 - g2) / (12.5663706 * pow(1.0 + g2 - 2.0 * g * mu, 1.5));
+}
+const RE = 900.0;
+fn shell(dy: f32, h: f32) -> f32 { let b = RE * dy; return -b + sqrt(b * b + 2.0 * RE * h + h * h); }
+fn alt(q: vec3f) -> f32 { return length(q + vec3f(0.0, RE, 0.0)) - RE; }
+fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, fine: f32) -> f32 {
+  let h = alt(q);
+  let hf = (h - 0.95) / 2.5;
+  if (hf < 0.0 || hf > 1.0) { return 0.0; }
+  let w1 = textureSampleLevel(shape, s, vec3f(q.x * 0.037 + 0.11, 0.37, q.z * 0.037 + 0.62), 0.0);
+  let w2 = textureSampleLevel(shape, s, vec3f(q.x * 0.121 + 0.4, 0.71, q.z * 0.121 + 0.1), 0.0);
+  // leave the sky round the sun mostly open, pile the towers up inland
+  let dir = normalize(q.xz + vec2f(1e-4, 0.0));
+  let sunSide = smoothstep(0.86, 0.99, dot(dir, normalize(SUN.xz)));
+  let near = smoothstep(3.0, 6.5, length(q.xz));
+  var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near;
+  if (cov <= 0.0) { return 0.0; }
+  // where the coverage is deep the towers climb
+  let top = 0.2 + 0.8 * cov * smoothstep(0.3, 0.75, w2.g);
+  let prof = smoothstep(0.0, 0.035, hf) * (1.0 - smoothstep(top * 0.55, top, hf));
+  let base = textureSampleLevel(shape, s, q * vec3f(0.36, 0.42, 0.36), 0.0);
+  var x = base.r * prof - (1.0 - cov) * 0.62 - 0.22;
+  if (x <= 0.0) { return 0.0; }
+  x *= 2.6;
+  let e1 = textureSampleLevel(shape, s, q * 1.15, 0.0);
+  x -= (1.0 - e1.b) * 0.42;
+  if (fine > 0.5 && x > 0.0 && x < 0.9) {
+    let e2 = textureSampleLevel(det, s, q * 2.6, 0.0);
+    x -= (1.0 - e2.r) * 0.3;
+    let e3 = textureSampleLevel(det, s, q * 8.5, 0.0);
+    x -= (1.0 - e3.g) * 0.1;
+  } else { x -= 0.16; }
+  return clamp(x * 2.4, 0.0, 1.0);
+}
+`, [skyLib]);
+
+const skyFrag = wgslFn(/* wgsl */`
+fn skyFrag(wp: vec3f, cam: vec3f, dome: texture_2d<f32>, s: sampler) -> vec4f {
+  let d = normalize(wp - cam);
+  let sky = skyWithClouds(d, dome, s, 0.0);
+  var col = sky.rgb;
+  let mu = dot(d, SUN);
+  // the disc, and the hot air right round it
+  col += SUNCOL * (smoothstep(0.99986, 0.99994, mu) * 34.0 + pow(max(mu, 0.0), 2600.0) * 3.0) * (1.0 - sky.a);
+  if (d.y < 0.0) { col = mix(col, atmos(vec3f(d.x, 0.0, d.z)) * 0.8, clamp(-d.y * 12.0, 0.0, 1.0)); }
+  return vec4f(col, 12.2);
+}
+`, [skyLib]);
+
+export class Sky {
+  constructor(renderer, noise) {
+    this.renderer = renderer;
+    this.noise = noise;
+    const [w, h] = config.cloudSize;
+    this.rt = makeTarget(w, h, { wrapS: THREE.RepeatWrapping, mips: true, aniso: 2 });
+    const mat = new THREE.NodeMaterial();
+    mat.side = THREE.BackSide;
+    mat.depthWrite = false;
+    mat.depthTest = false;
+    const dome = texture(this.rt.texture);
+    mat.fragmentNode = skyFrag({ wp: positionWorld, cam: U.camPos, dome, s: sampler(dome) });
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -100;
+  }
+
+  get texture() { return this.rt.texture; }
+
+  /** Marched in strips so no single draw runs long enough to trip the driver's watchdog. */
+  async bake(onProgress = () => {}) {
+    const r = this.renderer;
+    const [w, h] = config.cloudSize;
+    const shape = texture3D(this.noise.shape), det = texture3D(this.noise.detail);
+    const quad = makePass(bakeFn({ p: screenCoordinate.xy, size: uniform(new THREE.Vector2(w, h)), shape, det, s: sampler(shape), steps: config.cloudSteps }));
+    const strips = Math.ceil((w * h * config.cloudSteps) / 2.4e7);
+    const auto = r.autoClear;
+    r.autoClear = false;
+    this.rt.scissorTest = true;
+    for (let i = 0; i < strips; i++) {
+      const y = Math.floor((h * i) / strips);
+      this.rt.scissor.set(0, y, w, Math.floor((h * (i + 1)) / strips) - y);
+      r.setRenderTarget(this.rt);
+      quad.render(r);
+      await r.backend.device.queue.onSubmittedWorkDone();
+      onProgress((i + 1) / strips);
+    }
+    this.rt.scissorTest = false;
+    r.autoClear = auto;
+    r.setRenderTarget(null);
+  }
+
+  update(camera) {
+    this.mesh.position.copy(camera.position);
+    this.mesh.scale.setScalar(camera.far * 0.6);
+  }
+}

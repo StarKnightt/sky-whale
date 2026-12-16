@@ -1,0 +1,242 @@
+// Everything hanging in the air near the town, marched at reduced resolution: the near clouds, and the haze
+// that shows the sun's beams where clouds, roofs and the whale cut into it. The result is cleaned up twice, by
+// a depth-aware upscale and by folding each frame into a reprojected history, so it stays soft and never blocky.
+import * as THREE from 'three/webgpu';
+import { wgslFn, texture, texture3D, sampler, samplerComparison, uniform, screenCoordinate } from 'three/tsl';
+import { config } from '../config.js';
+import { U } from '../core/uniforms.js';
+import { makePass, runPass, makeTarget } from '../core/gpu.js';
+import { skyLib, shadowLib } from '../sky/lib.js';
+
+const airMarch = wgslFn(/* wgsl */`
+fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>, s: sampler, blue: texture_2d<f32>,
+  cam: vec3f, fwd: vec3f, right: vec3f, up: vec3f, tanh: vec2f, time: f32,
+  vol: texture_3d<f32>, det: texture_3d<f32>, sv: sampler, sr: sampler,
+  smap: texture_depth_2d, sh: sampler_comparison, smat: mat4x4f, wmap: texture_depth_2d, wmat: mat4x4f,
+  steps: f32, airSteps: f32, wakeA: vec4f, wakeB: vec4f) -> vec4f {
+  let uv = p / res + jit2;
+  let a = textureSampleLevel(src, s, uv, 0.0).a;
+  let dist = exp(clamp(a, 2.0, 12.2) - 2.0);
+  let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  let rd = normalize(fwd + right * ndc.x * tanh.x + up * ndc.y * tanh.y);
+  let grain = textureLoad(blue, vec2i(p) % 64, 0).r;
+  let j = fract(grain + frame * 0.6180339887);
+  let mu = dot(rd, SUN);
+
+  var T = 1.0;
+  var col = vec3f(0.0);
+  var seen = 0.0;
+  var seenW = 1e-5;
+
+  // ---- the near clouds
+  let inv = 1.0 / (rd + vec3f(1e-6));
+  let q0 = (CBOX0 - cam) * inv;
+  let q1 = (CBOX1 - cam) * inv;
+  let lo = min(q0, q1);
+  let hi = max(q0, q1);
+  let t0 = max(max(max(lo.x, lo.y), lo.z), 0.0);
+  let t1 = min(min(min(hi.x, hi.y), hi.z), dist);
+  if (t1 > t0) {
+    let phase0 = mix(hgA(mu, 0.74), hgA(mu, -0.2), 0.42);
+    let phase1 = mix(hgA(mu, 0.38), hgA(mu, -0.1), 0.42);
+    let drift = vec3f(time * 1.1, time * 0.28, -time * 0.5);
+    let size = CBOX1 - CBOX0;
+    var t = t0 + j * 3.0;
+    let n = i32(steps);
+    for (var i = 0; i < n * 2; i++) {
+      if (t > t1 || T < 0.012) { break; }
+      let q = cam + rd * t;
+      let v = textureSampleLevel(vol, sv, (q - CBOX0) / size, 0.0);
+      var inner = v.r;
+      if (inner < -9.0) {
+        // clear air: jump by how far away the cloud is
+        t += max((-inner - 8.0) * 0.62, 3.0) * (0.85 + 0.3 * j);
+        continue;
+      }
+      // how fine the steps must be grows with distance
+      let fine = clamp(t * 0.012, 1.1, 6.0);
+      let lod = clamp(log2(t * 0.004) , 0.0, 4.0);
+      let d1 = textureSampleLevel(det, sr, (q + drift) / 47.0, 0.0);
+      let d2 = textureSampleLevel(det, sr, (q + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0);
+      // wisps pulled out low down, cauliflower up high
+      let low = 1.0 - smoothstep(64.0, 96.0, q.y);
+      inner -= (1.0 - d1.r) * mix(11.0, 15.0, low) + (1.0 - d2.r) * mix(5.0, 3.0, low) - 7.0;
+      if (t < 170.0) {
+        let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
+        inner -= (1.0 - d3.r) * 1.7 * (1.0 - smoothstep(90.0, 170.0, t)) - 0.5;
+      }
+      let dens = smoothstep(0.0, mix(9.0, 15.0, low), inner) * 0.95 + smoothstep(-4.0, 6.0, inner) * 0.05;
+      if (dens > 0.003) {
+        let od = v.g + max(inner, 0.0) * 0.012;
+        var sun1 = exp(-od) * phase0 * 4.5 + exp(-od * 0.32) * phase1 * 1.3 + exp(-od * 0.09) * 0.045;
+        // the whale darkens the cloud it swims through
+        let sc = wmat * vec4f(q, 1.0);
+        let wuv = vec2f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
+        if (all(wuv > vec2f(0.0)) && all(wuv < vec2f(1.0)) && sc.z < 1.0) {
+          sun1 *= mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
+        }
+        let open = exp(-v.b * 1.1);
+        let amb = SKYAMB * (0.25 + 0.75 * open) * 0.5 + GNDAMB * 0.3 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.03, 0.02, 0.02);
+        // dark creases where the surface folds in
+        let crease = mix(0.72, 1.0, smoothstep(0.0, 8.0, inner + 4.0));
+        let lum = SUNCOL * sun1 * crease + amb;
+        let stepT = exp(-dens * fine * 0.115);
+        let w = T * (1.0 - stepT);
+        col += lum * w;
+        seen += t * w;
+        seenW += w;
+        T *= stepT;
+        t += fine;
+      } else {
+        t += max(fine, -inner * 0.4);
+      }
+    }
+  }
+  T = max(T - 0.015, 0.0) / 0.985;
+  let cloudAt = select(dist, seen / seenW, T < 0.995);
+  if (T < 0.999) {
+    let hz = hazeAmount(cam, cam + rd * cloudAt, cloudAt);
+    let hd = normalize(vec3f(rd.x, max(rd.y, 0.0) * 0.5 + 0.04, rd.z));
+    col = mix(col, atmos(hd) * 0.9 * (1.0 - T), hz);
+  }
+
+  // ---- sunlit haze, where the sun gets to it
+  let reach = min(dist, 900.0);
+  let n2 = i32(airSteps);
+  var glow = 0.0;
+  var prev = 0.0;
+  for (var i = 0; i < n2; i++) {
+    let f = (f32(i) + j) / f32(n2);
+    let t = reach * f * f;
+    let dt = t - prev;
+    prev = t;
+    let q = cam + rd * t;
+    let thick = exp(-max(q.y, 0.0) / 150.0) + 0.16;
+    var lit = cloudSun(q, vol, sv);
+    if (lit > 0.01) {
+      let sc = smat * vec4f(q, 1.0);
+      let pr = vec3f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5, sc.z);
+      if (all(pr > vec3f(0.0)) && all(pr < vec3f(1.0))) { lit *= textureSampleCompareLevel(smap, sh, pr.xy, pr.z - 0.0006); }
+      let wc = wmat * vec4f(q, 1.0);
+      let wuv = vec2f(wc.x * 0.5 + 0.5, 0.5 - wc.y * 0.5);
+      if (all(wuv > vec2f(0.0)) && all(wuv < vec2f(1.0))) { lit *= textureSampleCompareLevel(wmap, sh, wuv, min(wc.z, 1.0) - 0.004); }
+    }
+    glow += lit * thick * dt * select(T, 1.0, t < cloudAt);
+  }
+  let ph = hgA(mu, 0.55) * 0.6 + 0.03;
+  let air = SUNCOL * vec3f(1.0, 0.94, 0.86) * glow * ph * 0.0003;
+  return vec4f(col + air, T);
+}
+fn hgA(mu: f32, g: f32) -> f32 {
+  let g2 = g * g;
+  return (1.0 - g2) / (12.5663706 * pow(1.0 + g2 - 2.0 * g * mu, 1.5));
+}
+`, [skyLib, shadowLib]);
+
+const resolve = wgslFn(/* wgsl */`
+fn airResolve(p: vec2f, res: vec2f, low: vec2f, jit2: vec2f, src: texture_2d<f32>, cur: texture_2d<f32>, old: texture_2d<f32>, s: sampler,
+  cam: vec3f, fwd: vec3f, right: vec3f, up: vec3f, tanh: vec2f, prevVP: mat4x4f, blend: f32) -> vec4f {
+  let uv = p / res;
+  let here = min(textureSampleLevel(src, s, uv, 0.0).a, 12.2);
+  let at = (uv - jit2) * low - 0.5;
+  let c0 = floor(at + 0.5);
+  var sum = vec4f(0.0);
+  var wsum = 0.0;
+  var lo = vec4f(1e5);
+  var hi = vec4f(-1e5);
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let cell = clamp(c0 + vec2f(f32(x), f32(y)), vec2f(0.0), low - 1.0);
+      let c = textureLoad(cur, vec2i(cell), 0);
+      let z = min(textureSampleLevel(src, s, (cell + 0.5) / low + jit2, 0.0).a, 12.2);
+      let same = exp(-abs(z - here) * 7.0);
+      let off = cell - at;
+      let w = exp(-dot(off, off) * 1.25) * same + 1e-5;
+      sum += c * w;
+      wsum += w;
+      if (same > 0.2) { lo = min(lo, c); hi = max(hi, c); }
+    }
+  }
+  let now = sum / wsum;
+  lo = min(lo, now);
+  hi = max(hi, now);
+  if (blend > 0.99) { return now; }
+  // where was this bit of air last frame: clouds sit a couple of hundred metres off
+  let ndc = vec2f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+  let rd = normalize(fwd + right * ndc.x * tanh.x + up * ndc.y * tanh.y);
+  let dist = min(exp(here - 2.0), 260.0);
+  let q = prevVP * vec4f(cam + rd * dist, 1.0);
+  if (q.w <= 0.0) { return now; }
+  let back = vec2f(q.x / q.w * 0.5 + 0.5, 0.5 - q.y / q.w * 0.5);
+  if (any(back < vec2f(0.0)) || any(back > vec2f(1.0))) { return now; }
+  let pad = (hi - lo) * 0.2 + vec4f(0.002);
+  let was = clamp(textureSampleLevel(old, s, back, 0.0), lo - pad, hi + pad);
+  return mix(was, now, blend);
+}
+`);
+
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+
+export class Air {
+  constructor(renderer, { volume, noise, blue, shadow, whaleShadow }) {
+    this.renderer = renderer;
+    this.parts = { volume, noise, blue, shadow, whaleShadow };
+    this.u = {
+      low: uniform(new THREE.Vector2(4, 4)), jitter: uniform(new THREE.Vector2()), frame: uniform(0), blend: uniform(1),
+      steps: uniform(config.volSteps), airSteps: uniform(config.airSteps),
+    };
+    this.count = 0;
+    this.fresh = true;
+    this.lastPos = new THREE.Vector3();
+    this.lastDir = new THREE.Vector3();
+  }
+
+  setSize(w, h, srcTexture, post) {
+    this.dispose();
+    const lw = Math.ceil(w / config.volScale), lh = Math.ceil(h / config.volScale);
+    this.low = makeTarget(lw, lh);
+    this.hist = [makeTarget(w, h), makeTarget(w, h)];
+    this.u.low.value.set(lw, lh);
+    const { volume, noise, blue, shadow, whaleShadow } = this.parts;
+    const src = texture(srcTexture), vol = texture3D(volume), det = texture3D(noise.detail);
+    const smap = texture(shadow.map);
+    const view = { cam: post.cam, fwd: post.fwd, right: post.right, up: post.up, tanh: post.tanh };
+    this.marchPass = makePass(airMarch({
+      p: screenCoordinate.xy, res: this.u.low, jit2: this.u.jitter, frame: this.u.frame, src, s: sampler(src), blue: texture(blue), ...view, time: post.time,
+      vol, det, sv: sampler(vol), sr: sampler(det), smap, sh: samplerComparison(smap), smat: U.shadowMat, wmap: texture(whaleShadow.map), wmat: U.whaleMat,
+      steps: this.u.steps, airSteps: this.u.airSteps, wakeA: uniform(new THREE.Vector4()), wakeB: uniform(new THREE.Vector4()),
+    }));
+    this.old = texture(this.hist[0].texture);
+    this.resolvePass = makePass(resolve({
+      p: screenCoordinate.xy, res: post.res, low: this.u.low, jit2: this.u.jitter, src, cur: texture(this.low.texture), old: this.old, s: sampler(src), ...view,
+      prevVP: post.prevVP, blend: this.u.blend,
+    }));
+    this.index = 0;
+    this.fresh = true;
+  }
+
+  /** `still` draws a single frame with no history (stills converge by calling it several times). */
+  render(camera, { reset = false, blend = 0.1 } = {}) {
+    const r = this.renderer, u = this.u;
+    this.count++;
+    const k = (this.count % 16) + 1;
+    u.jitter.value.set((halton(k, 2) - 0.5) / u.low.value.x, (halton(k, 3) - 0.5) / u.low.value.y);
+    u.frame.value = this.count % 64;
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const jumped = reset || this.fresh || camera.position.distanceTo(this.lastPos) > 12 || dir.dot(this.lastDir) < 0.97;
+    u.blend.value = jumped ? 1 : blend;
+    this.lastPos.copy(camera.position);
+    this.lastDir.copy(dir);
+    this.fresh = false;
+    runPass(r, this.marchPass, this.low);
+    this.old.value = this.hist[this.index].texture;
+    this.index = 1 - this.index;
+    runPass(r, this.resolvePass, this.hist[this.index]);
+    return this.hist[this.index].texture;
+  }
+
+  dispose() {
+    this.low?.dispose();
+    this.hist?.forEach((t) => t.dispose());
+  }
+}

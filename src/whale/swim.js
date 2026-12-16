@@ -1,0 +1,149 @@
+// How the whale moves: one closed path over the bay, and the beat that runs down its body. All of it is a pure
+// function of time, so the film, the recorder, the sound and everything that reacts to the whale agree.
+import * as THREE from 'three/webgpu';
+import { LENGTH, FIN } from './anatomy.js';
+import { clamp, smoothstep, noise2 } from '../core/math.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// clockwise seen from above: out of the western cloud, over the town, round the beach, over the harbour mouth,
+// up and down into the great cloud, and back inland through it
+const POINTS = [
+  V(-150, 82, -22), V(-50, 77, -24), V(30, 75, -42), V(88, 71, -22), V(118, 64, 30), V(102, 59, 88), V(48, 61, 126),
+  V(-18, 72, 146), V(-80, 101, 148), V(-135, 131, 138), V(-190, 138, 128), V(-236, 118, 92), V(-236, 96, 28), V(-200, 86, -10),
+];
+const loop = new THREE.CatmullRomCurve3(POINTS, true, 'centripetal');
+loop.arcLengthDivisions = 1200;
+export const LOOP = loop.getLength();
+export const SPEED = 10.6;
+/** Path distance of the snout at film time 0. */
+const START = loop.getLengths(1400).findIndex((_, i) => i === Math.round(1400 * (0.83 / POINTS.length))) / 1400;
+export const D0 = LOOP * START;
+
+const wrap = (d) => ((d % LOOP) + LOOP) % LOOP;
+export const pathAt = (d, out = V(0, 0, 0)) => loop.getPointAt(wrap(d) / LOOP, out);
+export const tangentAt = (d, out = V(0, 0, 0)) => loop.getTangentAt(wrap(d) / LOOP, out);
+
+/** Distance travelled by time t. It surges a little with every down-beat. */
+export const travel = (t) => D0 + SPEED * t - 0.32 * Math.sin(beat(t) * 2 + 0.6);
+
+// one beat about every 6.4 s, never perfectly even
+const beat = (t) => (Math.PI * 2 * t) / 6.4 + 0.5 * Math.sin(t * 0.23) + 1.1;
+/** Strong strokes, then a glide. */
+const effort = (t) => 0.72 + 0.28 * Math.sin(t * 0.31 + 0.7) + 0.12 * Math.sin(t * 0.127 + 2);
+
+export const NODES = 40;
+export const S_MAX = 1.06;
+const UP = V(0, 1, 0);
+
+/** Turn per metre of the path, signed: positive curves right (toward +z when heading +x). */
+function curl(d) {
+  const a = tangentAt(d - 12), b = tangentAt(d + 12);
+  return Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z) / 24;
+}
+const rollAt = (t) => {
+  const d = travel(t);
+  let sum = 0;
+  for (let i = -2; i <= 2; i++) sum += curl(d + i * 9 - 10);
+  return clamp((sum / 5) * 17, -0.42, 0.42) + 0.055 * Math.sin(t * 0.43 + 1) + 0.03 * Math.sin(t * 0.97);
+};
+
+/** Height of the travelling wave at share s of the body. */
+function wave(s, t) {
+  const p = beat(t), e = effort(t);
+  const amp = (0.011 * Math.exp(-s * 5) + 0.004 + 0.094 * Math.pow(Math.max(0, s - 0.12) / 0.88, 2.2)) * LENGTH;
+  return amp * e * Math.sin(p - s * 3.5);
+}
+
+const q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4();
+
+/** Everything the skeleton needs at time t. `nodes[i]` = { pos, quat } from the snout to just past the flukes. */
+export function poseAt(t, out = null) {
+  const pose = out || { nodes: Array.from({ length: NODES }, () => ({ pos: V(0, 0, 0), quat: new THREE.Quaternion() })), fins: [{}, {}], flex: 0, roll: 0 };
+  const d = travel(t);
+  const mid = pathAt(d - 0.36 * LENGTH), dir = tangentAt(d - 0.36 * LENGTH);
+  const raw = [];
+  for (let i = 0; i < NODES; i++) {
+    const s = (i / (NODES - 1)) * S_MAX;
+    const along = pathAt(d - s * LENGTH);
+    // the body follows its path but is stiffer than a snake
+    const straight = mid.clone().addScaledVector(dir, (0.36 - s) * LENGTH);
+    raw.push(straight.lerp(along, 0.62));
+  }
+  for (let i = 0; i < NODES; i++) {
+    const s = (i / (NODES - 1)) * S_MAX;
+    const a = raw[Math.max(0, i - 1)], b = raw[Math.min(NODES - 1, i + 1)];
+    const fwd = a.clone().sub(b).normalize();
+    // the roll starts at the head and runs down the body
+    const right = fwd.clone().cross(UP).normalize();
+    const up = right.clone().cross(fwd).normalize().applyAxisAngle(fwd, rollAt(t - s * 1.5));
+    pose.nodes[i].pos.copy(raw[i]).addScaledVector(up, wave(s, t));
+    pose.nodes[i].up = up;
+  }
+  for (let i = 0; i < NODES; i++) {
+    const s = (i / (NODES - 1)) * S_MAX;
+    const a = pose.nodes[Math.max(0, i - 1)].pos, b = pose.nodes[Math.min(NODES - 1, i + 1)].pos;
+    const fwd = a.clone().sub(b).normalize();
+    const right = fwd.clone().cross(pose.nodes[i].up).normalize();
+    const up = right.clone().cross(fwd);
+    m4.makeBasis(fwd, up, right);
+    pose.nodes[i].quat.setFromRotationMatrix(m4);
+  }
+  // the flukes hinge at the end of the stock and lag behind the stroke
+  const hinge = 0.3 * effort(t) * Math.sin(beat(t) - 3.3 + 0.9);
+  const first = Math.round((0.925 / S_MAX) * (NODES - 1));
+  for (let i = first + 1; i < NODES; i++) {
+    const k = smoothstep(0.925, 0.985, (i / (NODES - 1)) * S_MAX);
+    q1.setFromAxisAngle(V(0, 0, 1), -hinge * k);
+    pose.nodes[i].quat.multiply(q1);
+    const step = (S_MAX / (NODES - 1)) * LENGTH;
+    pose.nodes[i].pos.copy(pose.nodes[i - 1].pos).addScaledVector(V(1, 0, 0).applyQuaternion(pose.nodes[i].quat), -step);
+  }
+  pose.flex = -0.2 * effort(t) * Math.sin(beat(t) - 3.3 + 1.5);
+
+  // flippers: held out and back, drooping, trimming the turn, each with its own slow life
+  const roll = rollAt(t - 0.4), bob = Math.sin(beat(t) - 0.9);
+  for (let k = 0; k < 2; k++) {
+    const side = k ? -1 : 1;
+    const idle = (noise2(t * 0.21 + k * 17.3, 3.1) - 0.5) * 2, slow = (noise2(t * 0.11 + k * 9.1, 7.7) - 0.5) * 2;
+    const steer = roll * side;
+    const fin = pose.fins[k];
+    fin.droop = 0.52 + 0.1 * bob + 0.2 * slow - steer * 0.55;
+    fin.sweep = 0.5 + 0.14 * idle + steer * 0.35 + 0.1 * Math.sin(t * 0.37 + k * 2);
+    fin.pitch = 0.05 + 0.1 * bob + 0.14 * slow;
+    fin.flex = 0.2 - 0.17 * Math.sin(beat(t) - 1.7) + 0.06 * idle;
+    fin.side = side;
+  }
+  pose.roll = rollAt(t);
+  return pose;
+}
+
+const at = { pos: V(0, 0, 0), quat: new THREE.Quaternion() };
+/** Frame of the spine at share s of an existing pose. */
+export function spine(pose, s, out = at) {
+  const f = clamp(s / S_MAX) * (NODES - 1), i = Math.min(NODES - 2, Math.floor(f)), k = f - i;
+  out.pos.lerpVectors(pose.nodes[i].pos, pose.nodes[i + 1].pos, k);
+  out.quat.copy(pose.nodes[i].quat).slerp(pose.nodes[i + 1].quat, k);
+  return out;
+}
+
+/** World position of a point given in the body's rest frame (metres from the spine at share s). */
+export function bodyPoint(pose, s, y, z, out = V(0, 0, 0)) {
+  const f = spine(pose, s, { pos: V(0, 0, 0), quat: new THREE.Quaternion() });
+  return out.set(0, y, z).applyQuaternion(f.quat).add(f.pos);
+}
+
+export function finQuat(fin, out = new THREE.Quaternion()) {
+  // right flipper space: z out along it, x toward the leading edge
+  return out.setFromEuler(new THREE.Euler(fin.droop, -fin.sweep, 0, 'YXZ')).multiply(q1.setFromAxisAngle(V(0, 0, 1), fin.pitch));
+}
+
+/** World position along a flipper: a = 0 at the shoulder, 1 at the tip. c: metres forward of its middle line. */
+export function finPointWorld(pose, k, a, c = 0, out = V(0, 0, 0)) {
+  const fin = pose.fins[k], len = FIN.length * LENGTH, z = a * len;
+  out.set(c, -fin.flex * a * a * len * 0.5, z).applyQuaternion(finQuat(fin));
+  out.y += FIN.y * LENGTH;
+  out.z += FIN.z * LENGTH;
+  out.z *= fin.side;
+  const f = spine(pose, FIN.s, { pos: V(0, 0, 0), quat: new THREE.Quaternion() });
+  return out.applyQuaternion(f.quat).add(f.pos);
+}

@@ -1,0 +1,20 @@
+{
+  "name": "sky-whale",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A whale swims through the sky over a seaside town at golden hour. three.js, WebGPU, everything made in code.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node tools/publish-build.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

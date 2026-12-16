@@ -200,6 +200,17 @@ function material(tex, deps, sway) {
   return m;
 }
 
+/** One kind of plant, split into blocks of hillside so that what is out of the picture is never drawn. */
+function planted(geo, mat, places, cell = 170) {
+  const blocks = new Map();
+  for (const p of places) {
+    const key = `${Math.floor(p[0] / cell)},${Math.floor(p[2] / cell)}`;
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key).push(p);
+  }
+  return [...blocks.values()].map((b) => instanced(geo, mat, b));
+}
+
 function instanced(geo, mat, places) {
   const mesh = new THREE.InstancedMesh(geo, mat, places.length), d = new THREE.Object3D();
   places.forEach(([x, y, z, s, a, sy = 1], i) => {
@@ -209,7 +220,7 @@ function instanced(geo, mat, places) {
     d.updateMatrix();
     mesh.setMatrixAt(i, d.matrix);
   });
-  mesh.frustumCulled = false;
+  mesh.computeBoundingSphere();
   return mesh;
 }
 
@@ -250,13 +261,13 @@ export function buildVegetation(deps, blocked) {
   const needle = leafTexture(9, { count: 1100, length: 9, width: 1.5, colors: [[50, 72, 32], [68, 90, 38], [88, 98, 44]] });
   const dark = leafTexture(13, { count: 900, length: 7, width: 2.2, colors: [[34, 54, 28], [46, 66, 32], [58, 70, 34]] });
   const trees = [
-    instanced(oakGeometry(3), material(olive, deps, 0.018), oaks[0]),
-    instanced(oakGeometry(19), material(shrub, deps, 0.018), oaks[1]),
-    instanced(pineGeometry(), material(needle, deps, 0.012), pines),
-    instanced(cypressGeometry(), material(dark, deps, 0.014), cypresses),
-    instanced(palmGeometry(), material(frondTexture(), deps, 0.03), palms),
+    ...planted(oakGeometry(3), material(olive, deps, 0.018), oaks[0]),
+    ...planted(oakGeometry(19), material(shrub, deps, 0.018), oaks[1]),
+    ...planted(pineGeometry(), material(needle, deps, 0.012), pines),
+    ...planted(cypressGeometry(), material(dark, deps, 0.014), cypresses),
+    ...planted(palmGeometry(), material(frondTexture(), deps, 0.03), palms),
   ];
-  const scrub = instanced(bushGeometry(), material(shrub, deps, 0.03), bushes);
+  const scrub = planted(bushGeometry(), material(shrub, deps, 0.03), bushes);
   console.log(`[plants] ${oaks.flat().length} oaks, ${pines.length} pines, ${cypresses.length} cypresses, ${palms.length} palms, ${bushes.length} shrubs`);
-  return { casters: trees, all: [...trees, scrub] };
+  return { casters: trees, all: [...trees, ...scrub] };
 }

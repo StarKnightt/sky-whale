@@ -322,6 +322,8 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, bio: vec4f, fe
     let det = dot(dp1, c1);
     let grad = (c1 * (rx - r0.x) + c2 * (ry - r0.x)) * sign(det);
     n = normalize(abs(det) * n - grad * 1.15);
+    // grooves thinner than the picture can hold would flash as bright wires: let them lie flatter with distance
+    n = normalize(mix(n, smooth1, 0.72 * smoothstep(16.0, 62.0, dist)));
     let close = 1.0 - smoothstep(14.0, 45.0, dist);
     n = normalize(n + (vec3f(porex.a - pore.a, porey.a - pore.a, porex.r - pore.r)) * 0.3 * close);
     col *= 1.0 + (pore.a - 0.5) * 0.35 * close;

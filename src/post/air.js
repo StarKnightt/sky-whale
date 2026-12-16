@@ -58,14 +58,15 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
         continue;
       }
       // how fine the steps must be grows with distance
-      let fine = clamp(t * 0.012, 1.1, 6.0);
+      // and once most of the light is gone, what is left behind can be taken in longer strides
+      let fine = clamp(t * 0.0125, 1.2, 6.0) * mix(1.9, 1.0, smoothstep(0.08, 0.6, T));
       let lod = clamp(log2(t * 0.004) , 0.0, 4.0);
       let d1 = textureSampleLevel(det, sr, (q + drift) / 47.0, 0.0);
       let d2 = textureSampleLevel(det, sr, (q + drift * 1.5) / 13.5 + vec3f(d1.a * 0.12), 0.0);
       // wisps pulled out low down, cauliflower up high
       let low = 1.0 - smoothstep(64.0, 96.0, q.y);
       inner -= (1.0 - d1.r) * mix(13.0, 15.0, low) + (1.0 - d2.r) * mix(7.5, 3.5, low) - 8.5;
-      if (t < 330.0) {
+      if (t < 330.0 && inner > -3.0 && T > 0.25) {
         let d3 = textureSampleLevel(det, sr, (q + drift * 2.0) / 3.9, 0.0);
         inner -= ((1.0 - d3.r) * 2.6 - 0.9) * (1.0 - smoothstep(170.0, 330.0, t));
       }

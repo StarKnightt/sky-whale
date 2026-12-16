@@ -18,7 +18,7 @@ const TIERS = {
   high: {
     fftSize: 256, oceanRings: 360, oceanSegments: 420, terrain: 1, shadowSize: 4096, whaleShadow: 1024,
     cloudSize: [4096, 1024], cloudSteps: 80, cloudTakes: 4, plants: 1, people: 1, birds: 1,
-    volScale: 2, volSteps: 48, airSteps: 18, volume: [192, 96, 240], whaleDetail: 1,
+    volScale: 2.3, volSteps: 48, airSteps: 18, volume: [192, 96, 240], whaleDetail: 1,
     maxPixels: 1920 * 1080, maxDpr: 2, msaa: 4,
   },
   // The film is drawn frame by frame, so it can afford what real time cannot.

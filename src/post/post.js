@@ -94,7 +94,30 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let t = 1.0 / res;
   let blur = (textureSampleLevel(src, s, uv + vec2f(t.x, 0.0), 0.0).rgb + textureSampleLevel(src, s, uv - vec2f(t.x, 0.0), 0.0).rgb
             + textureSampleLevel(src, s, uv + vec2f(0.0, t.y), 0.0).rgb + textureSampleLevel(src, s, uv - vec2f(0.0, t.y), 0.0).rgb) * 0.25;
-  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.3, vec3f(0.0));
+  // a dark shape against bright cloud keeps a stair-stepped edge after the samples are averaged in linear light:
+  // find the edge as the eye sees it and smooth along it
+  let m0 = seen(col, exposure);
+  let nw = seen(textureSampleLevel(src, s, uv + t * vec2f(-0.5, -0.5), 0.0).rgb, exposure);
+  let ne = seen(textureSampleLevel(src, s, uv + t * vec2f(0.5, -0.5), 0.0).rgb, exposure);
+  let sw = seen(textureSampleLevel(src, s, uv + t * vec2f(-0.5, 0.5), 0.0).rgb, exposure);
+  let se = seen(textureSampleLevel(src, s, uv + t * vec2f(0.5, 0.5), 0.0).rgb, exposure);
+  let lo = min(m0, min(min(nw, ne), min(sw, se)));
+  let hi = max(m0, max(max(nw, ne), max(sw, se)));
+  let edge = smoothstep(0.1, 0.22, hi - lo);
+  col = max(col + clamp(col - blur, vec3f(-0.2), vec3f(0.2)) * 0.3 * (1.0 - edge), vec3f(0.0));
+  if (edge > 0.0) {
+    var dir = vec2f(-((nw + ne) - (sw + se)), (nw + sw) - (ne + se));
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((nw + ne + sw + se) * 0.03, 0.008)), vec2f(-6.0), vec2f(6.0)) * t;
+    var sum = vec3f(0.0);
+    var wsum = 0.0;
+    for (var i = 0; i < 4; i++) {
+      let c = textureSampleLevel(src, s, uv + dir * ((f32(i) + 0.5) / 4.0 - 0.5), 0.0).rgb;
+      let w = 1.0 / (1.0 + dot(c, vec3f(0.2126, 0.7152, 0.0722)) * exposure * 1.5);
+      sum += c * w;
+      wsum += w;
+    }
+    col = mix(col, sum / wsum, edge);
+  }
   let glow = textureSampleLevel(bloom, s, uv, 0.0).rgb;
   col += glow * 0.03;
   col *= exposure * (1.0 - r2 * 0.3);
@@ -115,6 +138,10 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let n = fract(sin(dot(p + vec2f(fract(time * 7.31) * 311.0, fract(time * 3.17) * 173.0), vec2f(12.9898, 78.233))) * 43758.5453);
   srgb += (n - 0.5) * (2.6 / 255.0);
   return vec4f(srgb * fadeIn, 1.0);
+}
+fn seen(c: vec3f, exposure: f32) -> f32 {
+  let l = dot(c, vec3f(0.2126, 0.7152, 0.0722)) * exposure * 1.5;
+  return sqrt(l / (1.0 + l));
 }
 fn aces(c: vec3f) -> vec3f {
   let inm = mat3x3f(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);

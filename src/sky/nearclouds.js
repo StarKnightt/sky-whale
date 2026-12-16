@@ -12,16 +12,16 @@ import { CONSTANTS } from '../core/env.js';
 // each cluster: where it stands, how wide, base and top height, how many turrets
 const CLUSTERS = [
   // the bank the whale leaves, sitting on the headland and the western roofs
-  { x: -165, z: -48, rx: 84, rz: 78, base: 62, top: 176, n: 13, seed: 5 },
-  { x: -262, z: -110, rx: 120, rz: 90, base: 62, top: 236, n: 13, seed: 11 },
-  // the great one over the water that it dives into
-  { x: -258, z: 150, rx: 104, rz: 92, base: 62, top: 300, n: 20, seed: 23 },
-  { x: -352, z: 40, rx: 120, rz: 110, base: 62, top: 250, n: 14, seed: 31 },
+  { x: -138, z: -44, rx: 88, rz: 74, base: 62, top: 160, n: 16, seed: 5 },
+  { x: -262, z: -120, rx: 120, rz: 84, base: 62, top: 226, n: 13, seed: 11 },
+  // the great one over the water that it dives into: broad, with the sun behind its southern shoulder
+  { x: -244, z: 138, rx: 96, rz: 112, base: 62, top: 236, n: 27, seed: 23, flat: 0.42 },
+  { x: -372, z: 60, rx: 110, rz: 90, base: 62, top: 262, n: 13, seed: 31 },
   // smaller neighbours, with gaps between them for the sun
-  { x: -420, z: 372, rx: 78, rz: 60, base: 62, top: 150, n: 9, seed: 47 },
-  { x: -120, z: 286, rx: 42, rz: 30, base: 62, top: 112, n: 5, seed: 53 },
+  { x: -420, z: 400, rx: 78, rz: 56, base: 62, top: 140, n: 8, seed: 47 },
+  { x: -128, z: 318, rx: 42, rz: 28, base: 62, top: 106, n: 4, seed: 53 },
 ];
-export const MAX_PUFFS = 96;
+export const MAX_PUFFS = 110;
 
 function makePuffs() {
   const puffs = [];
@@ -32,7 +32,7 @@ function makePuffs() {
       const a = i * 2.39996 + r() * 0.7, d = Math.sqrt((i + 0.3) / c.n);
       const x = c.x + Math.cos(a) * c.rx * d * 0.82, z = c.z + Math.sin(a) * c.rz * d * 0.82;
       const size = lerp(0.46, 0.27, d) * Math.min(c.rx, c.rz) * (0.8 + r() * 0.5);
-      const high = lerp(1, 0.18, Math.pow(d, 1.25)) * (0.72 + r() * 0.34);
+      const high = lerp(1, c.flat ?? 0.18, Math.pow(d, 1.25)) * (0.72 + r() * 0.34);
       const top = lerp(c.base + size * 1.1, c.top, high);
       // a column of shrinking balls from the base to the top of this turret
       const steps = Math.max(1, Math.round((top - c.base) / (size * 1.15)));
@@ -79,6 +79,11 @@ fn cloudLight(p: vec3f, vol: texture_3d<f32>, shape: texture_3d<f32>, s: sampler
     t += st;
     st *= 1.28;
   }
+  // under the clouds: the gap in them that lets the sun down onto the town, the beach and the harbour
+  let g = p.xz - SUN.xz / SUN.y * (p.y - 22.0);
+  let rag = (textureSampleLevel(shape, s, vec3f(g.x, 11.0, g.y) / 260.0, 0.0).g - 0.5) * 0.5;
+  let gap = 1.0 - smoothstep(0.86, 1.14, length((g - vec2f(62.0, 18.0)) / vec2f(150.0, 185.0)) + rag);
+  od *= 1.0 - gap * (1.0 - smoothstep(58.0, 70.0, p.y));
   return vec4f(here, od * 0.1, up * 0.05, 1.0);
 }
 fn clInner(p: vec3f, vol: texture_3d<f32>, s: sampler, b0: vec3f, b1: vec3f) -> f32 {

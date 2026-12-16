@@ -8,16 +8,21 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // clockwise seen from above: out of the western cloud, over the town, round the beach, over the harbour mouth,
 // up and down into the great cloud, and back inland through it
 const POINTS = [
-  V(-150, 82, -22), V(-50, 77, -24), V(30, 75, -42), V(88, 71, -22), V(118, 64, 30), V(102, 59, 88), V(48, 61, 126),
+  V(-150, 82, -22), V(-50, 77.5, -24), V(30, 70, -41), V(88, 64, -22), V(118, 61, 30), V(102, 59, 88), V(48, 61, 126),
   V(-18, 72, 146), V(-80, 101, 148), V(-135, 131, 138), V(-190, 138, 128), V(-236, 118, 92), V(-236, 96, 28), V(-200, 86, -10),
 ];
 const loop = new THREE.CatmullRomCurve3(POINTS, true, 'centripetal');
 loop.arcLengthDivisions = 1200;
 export const LOOP = loop.getLength();
 export const SPEED = 10.6;
+/** Seconds for one lap. */
+export const LAP = LOOP / SPEED;
 /** Path distance of the snout at film time 0. */
-const START = loop.getLengths(1400).findIndex((_, i) => i === Math.round(1400 * (0.83 / POINTS.length))) / 1400;
-export const D0 = LOOP * START;
+export const D0 = (() => {
+  let d = 0;
+  while (loop.getPointAt(d / LOOP).x < -55) d += 0.25;
+  return d;
+})();
 
 const wrap = (d) => ((d % LOOP) + LOOP) % LOOP;
 export const pathAt = (d, out = V(0, 0, 0)) => loop.getPointAt(wrap(d) / LOOP, out);

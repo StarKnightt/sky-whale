@@ -98,7 +98,11 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let glow = textureSampleLevel(bloom, s, uv, 0.0).rgb;
   col += glow * 0.03;
   col *= exposure * (1.0 - r2 * 0.3);
-  col = aces(col * 1.55);
+  // film curve; bright colours keep most of their hue instead of all running to white
+  let film = aces(col * 1.5);
+  let l0 = max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-4);
+  let hue = min(col / l0 * aces(vec3f(l0 * 1.5)).g, vec3f(1.0));
+  col = mix(film, hue, 0.55);
   // grade: a little more colour and contrast, warm light, cool shade
   let l = dot(col, vec3f(0.2126, 0.7152, 0.0722));
   col = mix(vec3f(l), col, 1.03);

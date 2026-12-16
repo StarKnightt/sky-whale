@@ -5,7 +5,7 @@ import { World } from './world/world.js';
 import { Post } from './post/post.js';
 import { cameraAt, placeCamera, fit, FILM_LENGTH } from './film/camera.js';
 
-import { poseAt, bodyPoint } from './whale/swim.js';
+import { poseAt, bodyPoint, finPointWorld } from './whale/swim.js';
 import { hideAll } from './ui/ui.js';
 
 const canvas = document.getElementById('view');
@@ -115,7 +115,7 @@ async function main() {
       return (performance.now() - start) / frames;
     },
     renderFilm,
-    poseAt, bodyPoint,
+    cameraAt, poseAt, bodyPoint, finPointWorld,
   };
 
   if (config.startTime !== null) { renderFilm(config.startTime, { reset: true }); return; }

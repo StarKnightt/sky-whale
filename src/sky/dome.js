@@ -97,7 +97,7 @@ fn cumulus(q: vec3f, shape: texture_3d<f32>, det: texture_3d<f32>, s: sampler, f
   let dir = normalize(q.xz + vec2f(1e-4, 0.0));
   let sunSide = smoothstep(0.86, 0.99, dot(dir, normalize(SUN.xz)));
   let near = smoothstep(3.0, 6.5, length(q.xz));
-  var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near;
+  var cov = smoothstep(0.46, 0.66, w1.a * 0.72 + w2.a * 0.3 - sunSide * 0.06) * near * (1.0 - smoothstep(16.0, 27.0, length(q.xz)));
   if (cov <= 0.0) { return 0.0; }
   // where the coverage is deep the towers climb
   let top = 0.2 + 0.8 * cov * smoothstep(0.3, 0.75, w2.g);

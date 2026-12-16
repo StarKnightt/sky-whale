@@ -94,7 +94,14 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   rock *= (0.7 + 0.5 * r2.r) * (1.0 - crack * 0.4 * fine);
   // scrub hangs on wherever there is a ledge
   rock = mix(rock, bush * 1.2, smoothstep(0.52, 0.66, r1.g * 0.5 + bed * 0.3 + b.r * 0.25) * 0.8);
-  let steep = smoothstep(0.78, 0.56, n.y + (b.r - 0.5) * 0.2) * smoothstep(0.1, 0.5, wild);
+  // from afar a wooded slope is a field of round crowns, each with a light and a dark side
+  let woods = smoothstep(150.0, 420.0, dist) * wild;
+  let cr = textureSample(nz, sr, wp.xz * 0.031 + bend * 0.05);
+  let crx = textureSample(nz, sr, wp.xz * 0.031 + bend * 0.05 + vec2f(0.006, 0.0)).a;
+  let crz = textureSample(nz, sr, wp.xz * 0.031 + bend * 0.05 + vec2f(0.0, 0.006)).a;
+  ground = mix(ground, mix(vec3f(0.03, 0.042, 0.016), vec3f(0.078, 0.085, 0.034), cr.a) * (0.6 + 0.7 * smoothstep(0.25, 0.65, cr.a)), woods * smoothstep(0.35, 0.6, far1.r * 0.5 + a.r * 0.35 + cr.r * 0.25 + 0.08));
+  let high = smoothstep(330.0, 800.0, d);
+  let steep = smoothstep(mix(0.78, 0.6, high), mix(0.56, 0.36, high), n.y + (b.r - 0.5) * 0.2 + (cr.r - 0.5) * 0.3 * high) * smoothstep(0.1, 0.5, wild);
   var col = mix(ground, rock, steep);
   // sand, darker where the last wave has been
   let sandy = smoothstep(106.0, 118.0, wp.x) * (1.0 - smoothstep(318.0, 360.0, wp.x)) * (1.0 - smoothstep(30.5, 33.0, d));
@@ -111,6 +118,7 @@ fn groundShade(wp: vec3f, nrm: vec3f, info: vec2f, cam: vec3f, hmap: texture_2d<
   let t2 = cross(n, t1);
   let bump = mix(vec2f(cx.r - b.r, cz.r - b.r) * 2.2, vec2f(r1x.r - r2.r, r1y.r - r2.r) * 3.6, steep);
   n = normalize(n - (t1 * bump.x + t2 * bump.y) * near * (1.0 - sandy * 0.75));
+  n = normalize(n - (t1 * (crx - cr.a) + t2 * (crz - cr.a)) * 3.4 * woods * (1.0 - steep));
 
   let sunlit = sunAt(wp + normalize(nrm) * 0.5, 1.6, smat, smap, sh, wmat, wmap, vol, sv);
   let wrap = clamp((dot(n, SUN) + 0.12 * cover) / (1.0 + 0.12 * cover), 0.0, 1.0);

@@ -13,6 +13,11 @@ import { Blocks, buildTown } from './town.js';
 import { builtMaterial } from './mesher.js';
 import { Heights } from './heights.js';
 import { Whale } from '../whale/whale.js';
+import { Wisps } from '../whale/wisps.js';
+import { buildVegetation } from './vegetation.js';
+import { buildBoats } from './boats.js';
+import { buildPeople } from '../life/people.js';
+import { buildBirds } from '../life/birds.js';
 import { rng } from '../core/math.js';
 import { buildTerrain, buildCoastMap } from './terrain.js';
 
@@ -36,8 +41,9 @@ export class World {
     await this.sky.bake((f) => progress(0.12 + f * 0.2, 'piling up clouds'));
     this.shadow = new TownShadow(r, config.shadowSize);
     this.whaleShadow = new WhaleShadow(r, config.whaleShadow);
+    this.groundShadow = new WhaleShadow(r, 512, true);
     this.heights = new Heights(config.tier === 'low' ? 512 : 1024);
-    const deps = { heights: this.heights.texture, noise2D: this.noise2D, froth: this.froth, sky: this.sky, shadow: this.shadow, whaleShadow: this.whaleShadow, volume: this.volume };
+    const deps = { heights: this.heights.texture, noise2D: this.noise2D, froth: this.froth, sky: this.sky, shadow: this.shadow, whaleShadow: this.whaleShadow, groundShadow: this.groundShadow, volume: this.volume };
     progress(0.34, 'filling the bay');
     await breathe();
     this.sim = new OceanSim(r, config.fftSize);
@@ -59,10 +65,19 @@ export class World {
     console.log(`[town] ${this.town.roofs.length} houses in ${this.buildings.length} blocks, ${(verts / 1e6).toFixed(2)}M vertices`);
     this.heights.render(r, [this.terrain, ...this.buildings]);
 
+    progress(0.7, 'planting the hills');
+    await breathe();
+    const plants = buildVegetation(deps, this.town.blocked);
+    for (const p of plants.all) this.add(p, plants.casters.includes(p));
+    this.boats = buildBoats(material);
+    for (const b of this.boats.meshes) this.scene.add(b);
+    this.people = buildPeople(deps, this.town);
+    this.birds = buildBirds(this.boats.working);
     progress(0.8, 'waking the whale');
     await breathe();
     this.whale = await new Whale().build(r, deps);
-    this.scene.add(this.whale.mesh);
+    this.wisps = new Wisps(deps);
+    this.scene.add(this.whale.mesh, this.people.mesh, this.birds.mesh, this.wisps.mesh);
 
     this.ocean = new OceanSurface({ ...deps, sim: this.sim, coast: this.coast });
     this.scene.add(this.sky.mesh, this.ocean.mesh);
@@ -70,6 +85,9 @@ export class World {
     this.shadow.render();
     progress(1, 'ready');
   }
+
+  /** For the flight check. */
+  nearestFlyer(t, from) { return this.birds.nearest(t, from); }
 
   add(mesh, casts = false) {
     this.scene.add(mesh);
@@ -81,6 +99,11 @@ export class World {
   update(t, camera) {
     this.whale.update(t);
     this.whaleShadow.render(this.whale.centre);
+    this.groundShadow.render(this.whale.centre);
+    this.boats.update(t, this.ocean.wakes);
+    this.people.update(t, this.whale.centre);
+    this.birds.update(t);
+    this.wisps.update(t, camera);
     this.sim.update(t);
     this.sky.update(camera);
     this.ocean.update(camera);

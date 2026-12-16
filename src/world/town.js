@@ -42,6 +42,7 @@ export function buildTown(blocks, rand) {
   const taken = [];
   const streets = [];
   const roofs = [];
+  const spots = [];
   const take = (x, z, r) => taken.push([x, z, r]);
   const put = (x, z, r) => { if (r) take(x, z, r); return blocks.at(x, z); };
 
@@ -91,7 +92,7 @@ export function buildTown(blocks, rand) {
       const top = house(blocks.at(cx, z), rand, {
         x: cx, y, z, rot: rowTilt(cx, k + 0.5) + (rand() - 0.5) * 0.05, w, d, floors: tall,
         wall: tone(pick(rand, WALLS), 0.82 + rand() * 0.26), roof: pick(rand, ROOFS),
-        bury: square ? 4 : 2, sides: [!lastGap, !gapRight], shop: k === 0 || square || rand() < 0.25, detail,
+        bury: square ? 4 : 2, sides: [!lastGap, !gapRight], shop: k === 0 || square || rand() < 0.25, detail, spots,
       });
       take(cx, z, Math.max(w, d) * 0.6);
       roofs.push({ x: cx, y: y + top, z, w, d });
@@ -116,7 +117,7 @@ export function buildTown(blocks, rand) {
     if (x > -150 && x < 108 && k < 11.5 && k > -3) return true;
     return taken.some(([a, b, r]) => (x - a) ** 2 + (z - b) ** 2 < r * r);
   };
-  return { blocked, streets, roofs, beach, taken };
+  return { blocked, streets, roofs, spots, beach, taken };
 }
 
 /** Paving along the front of a row, the wall that holds it up on the sea side, and what stands on it. */

@@ -16,6 +16,7 @@ export class Whale {
     this.pose = poseAt(0);
     this.centre = new THREE.Vector3();
     deps.whaleShadow.add(this.mesh, place);
+    deps.groundShadow.add(this.mesh, place);
     this.quat = new THREE.Quaternion();
     return this;
   }

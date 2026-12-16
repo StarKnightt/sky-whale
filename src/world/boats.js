@@ -1,8 +1,8 @@
-// Wooden fishing boats in the harbour, one heading out, and a sailboat out in the evening swell.
+// Wooden fishing boats along the jetties, two on the move, and sails out on the evening sea.
 import * as THREE from 'three/webgpu';
 import { Mesher, MAT } from './mesher.js';
 import { rng } from '../core/math.js';
-import { SEA_SHIFT } from '../film/script.js';
+import { JETTIES } from './town.js';
 
 const WHITE = [0.84, 0.82, 0.76];
 const DARK = [0.03, 0.025, 0.02];
@@ -124,71 +124,82 @@ function sailboat() {
   return m.build();
 }
 
-/** A fishing boat running home past us as we come out of the wave: where it is, and where it points. */
-export function homeBoat(t) {
-  const vx = 4.7, vz = -3.3, d = t - 72;
-  return { x: -573 + vx * d, z: 138.5 + vz * d, heading: Math.atan2(-vz, vx) };
+/** A rowing boat: just the hull, thwarts and a pair of oars. */
+function dinghy(rand, paint, stripe) {
+  const m = new Mesher();
+  m.setWear(0.8, 2);
+  hull(m, 4.6, 1.75, paint, stripe);
+  for (const x of [-1.1, 0.2, 1.3]) m.box(x, 0.52, 0, 0.32, 0.07, 1.3, WOOD, MAT.wood);
+  m.rod([-1.5, 0.72, 0.4], [1.3, 0.72, 0.5], 0.06, WOOD, MAT.wood);
+  m.rod([-1.4, 0.72, -0.3], [1.4, 0.72, -0.45], 0.06, WOOD, MAT.wood);
+  return m.build();
 }
 
-// [x, z, heading, paint, stripe, length]
-const MOORED = [
-  [-152, -33, 0.15, [0.82, 0.8, 0.74], [0.55, 0.05, 0.03], 8.2],
-  [-170, -35, 3.2, [0.05, 0.22, 0.42], [0.85, 0.82, 0.7], 9.0],
-  [-196, -34, 0.05, [0.82, 0.8, 0.74], [0.04, 0.28, 0.22], 7.4],
-  [-219, -32, -0.12, [0.62, 0.08, 0.04], [0.85, 0.82, 0.7], 8.6],
-  [-254, -29, 2.9, [0.82, 0.8, 0.74], [0.05, 0.18, 0.45], 9.4],
-  [-278, -17, -0.7, [0.05, 0.3, 0.3], [0.85, 0.65, 0.1], 7.8],
-  [-228, 11, 1.9, [0.84, 0.82, 0.76], [0.6, 0.07, 0.03], 11.5],
-  [-194, -9, 0.8, [0.07, 0.16, 0.36], [0.8, 0.78, 0.7], 7.0],
-  [-292, 8, 1.1, [0.8, 0.55, 0.12], [0.05, 0.12, 0.25], 6.6],
+const COATS = [
+  [WHITE, [0.55, 0.05, 0.03]], [[0.05, 0.2, 0.38], [0.8, 0.77, 0.66]], [WHITE, [0.04, 0.26, 0.2]], [[0.52, 0.07, 0.035], [0.8, 0.77, 0.66]],
+  [WHITE, [0.05, 0.16, 0.4]], [[0.05, 0.26, 0.26], [0.78, 0.58, 0.1]], [[0.72, 0.48, 0.1], [0.05, 0.12, 0.25]],
+];
+
+// boats on the move: [x, z, heading, speed, kind, heel]
+const UNDERWAY = [
+  [-4, 96, -0.2, 2.3, 'fish', 0], [-74, 214, 2.66, 2.1, 'fish', 0],
+  [-150, 330, 0.35, 1.7, 'sail', 0.13], [64, 236, 2.9, 1.9, 'sail', -0.15], [-330, 470, 0.2, 1.8, 'sail', 0.12], [210, 330, 2.7, 1.6, 'sail', -0.12], [-40, 560, 0.1, 1.9, 'sail', 0.1],
 ];
 
 export function buildBoats(material) {
-  const rand = rng(88);
-  const boats = [];
-  const add = (geo, motion) => {
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.frustumCulled = false;
+  const rand = rng(88), boats = [], meshes = [];
+  const fleet = COATS.map(([paint, stripe], i) => fishingBoat(rand, paint, stripe, 7.4 + (i % 4) * 0.8));
+  const tenders = COATS.slice(0, 5).map(([paint, stripe]) => dinghy(rand, paint, stripe));
+  const yacht = sailboat();
+  const add = (geometry, motion) => {
+    const mesh = new THREE.Mesh(geometry, material);
     boats.push({ mesh, motion });
-    return mesh;
+    meshes.push(mesh);
   };
-  MOORED.forEach(([x, z, heading, paint, stripe, L], i) => {
-    add(fishingBoat(rand, paint, stripe, L), (t) => ({ x, z, heading: heading + Math.sin(t * 0.31 + i) * 0.06, calm: 0.35, phase: i * 1.7 }));
-  });
-  // heading out of the harbour as we arrive
-  const runner = add(fishingBoat(rand, [0.84, 0.82, 0.76], [0.55, 0.05, 0.03], 9.6), (t) => ({
-    x: -250 - 0.95 * 4.6 * (t - 57), z: 21 + 0.31 * 4.6 * (t - 57), heading: Math.atan2(-0.31, -0.95), calm: 0.4, phase: 0.4,
-  }));
-  // The yacht drops out of frame in the swell at 69.3 s. While nobody is looking it is moved well off, or the
-  // camera climbs back over its masthead and the sail flashes up in the corner. (Flying by hand runs from 200 s.)
-  add(sailboat(), (t) => {
-    const away = t > 71 && t < 200 ? 1 : 0;
-    return { x: -516 + 0.35 * 2.4 * (t - SEA_SHIFT - 33) - 150 * away, z: 99 - 0.94 * 2.4 * (t - SEA_SHIFT - 33) - 240 * away, heading: Math.atan2(0.94, 0.35), calm: 1, phase: 2.2, heel: 0.16 };
-  });
-  const home = add(fishingBoat(rand, [0.05, 0.2, 0.38], [0.86, 0.82, 0.68], 9.2), (t) => ({ ...homeBoat(t), calm: 0.75, phase: 3.1 }));
-
-  const wake = new THREE.Vector4();
-  return {
-    meshes: boats.map((b) => b.mesh),
-    runner,
-    wake,
-    update(t, runnerTime = t, homeTime = t) {
-      // the boat that left the harbour is far astern by the time the one coming home appears
-      const homing = homeTime > 62;
-      home.visible = homing;
-      for (const b of boats) {
-        const s = b.motion(b.mesh === runner ? runnerTime : b.mesh === home ? homeTime : t);
-        const bob = Math.sin(t * 1.5 + s.phase) * 0.16 + Math.sin(t * 2.3 + s.phase * 2) * 0.07;
-        b.mesh.position.set(s.x, bob * s.calm * 1.6, s.z);
-        b.mesh.rotation.set(
-          Math.sin(t * 1.15 + s.phase) * 0.08 * s.calm + (s.heel || 0),
-          s.heading,
-          Math.sin(t * 0.9 + s.phase * 1.3) * 0.06 * s.calm,
-          'YXZ',
-        );
-        b.mesh.updateMatrixWorld();
-        if (b.mesh === (homing ? home : runner)) wake.set(s.x - Math.cos(s.heading) * 4, s.z + Math.sin(s.heading) * 4, Math.cos(s.heading), -Math.sin(s.heading));
+  const moor = (x, z, heading, small) => {
+    const phase = rand() * 6.28, yaw = heading + (rand() - 0.5) * 0.16, list = small ? tenders : fleet;
+    add(list[(rand() * list.length) | 0], (t) => ({ x, z, heading: yaw + Math.sin(t * 0.31 + phase) * 0.05, calm: small ? 0.55 : 0.36, phase }));
+  };
+  // bows to the jetty, both sides, the way they always lie
+  for (const j of JETTIES) {
+    for (const side of [-1, 1]) {
+      for (let z = 43; z < 36 + j.len - 2; z += 3.6 + rand() * 1.1) {
+        if (rand() < 0.16) continue;
+        const small = rand() < 0.34;
+        moor(j.x + side * (small ? 4.2 : 6.2), z, side > 0 ? Math.PI : 0, small);
       }
+    }
+  }
+  // stern to the quay between the jetties
+  for (let x = -150; x < 88; x += 4 + rand() * 2.4) {
+    if (JETTIES.some((j) => Math.abs(j.x - x) < 12) || rand() < 0.35) continue;
+    moor(x, 42.5 + rand() * 0.8, -Math.PI / 2, rand() < 0.55);
+  }
+  for (const [x, z] of [[-62, 84], [-8, 108], [48, 92], [66, 70], [-104, 96]]) moor(x, z, 0.4, false);
+
+  const under = UNDERWAY.map(([x, z, heading, speed, kind, heel], i) => {
+    const at = (t) => {
+      // out and back again in long legs, so nothing ever leaves the bay
+      const leg = 420, d = speed * t + 40, k = Math.floor(d / leg), f = d - k * leg;
+      return { x: x + Math.cos(heading) * Math.min(f, leg), z: z - Math.sin(heading) * Math.min(f, leg), heading, calm: 1, phase: i * 1.9, heel };
+    };
+    add(kind === 'sail' ? yacht : fleet[i % fleet.length], at);
+    return at;
+  });
+  console.log(`[boats] ${boats.length}`);
+  return {
+    meshes,
+    /** The two working boats, for their wakes and the gulls behind them. */
+    working: under.slice(0, 2),
+    update(t, wakes) {
+      for (const { mesh, motion } of boats) {
+        const s = motion(t);
+        const bob = Math.sin(t * 1.5 + s.phase) * 0.12 + Math.sin(t * 2.3 + s.phase * 2) * 0.05;
+        mesh.position.set(s.x, bob * s.calm * 1.6, s.z);
+        mesh.rotation.set(Math.sin(t * 1.15 + s.phase) * 0.08 * s.calm + (s.heel || 0), s.heading, Math.sin(t * 0.9 + s.phase * 1.3) * 0.05 * s.calm, 'YXZ');
+        mesh.updateMatrixWorld();
+      }
+      this.working.forEach((at, i) => { const s = at(t); wakes[i].value.set(s.x - Math.cos(s.heading) * 4, s.z + Math.sin(s.heading) * 4, Math.cos(s.heading), -Math.sin(s.heading)); });
     },
   };
 }

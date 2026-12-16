@@ -68,7 +68,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
       let dens = smoothstep(0.0, mix(9.0, 15.0, low), inner) * 0.95 + smoothstep(-4.0, 6.0, inner) * 0.05;
       if (dens > 0.003) {
         let od = v.g + max(inner, 0.0) * 0.012;
-        var sun1 = exp(-od) * phase0 * 4.5 + exp(-od * 0.32) * phase1 * 1.3 + exp(-od * 0.09) * 0.045;
+        var sun1 = exp(-od) * phase0 * 4.4 + exp(-od * 0.32) * phase1 * 1.15 + exp(-od * 0.09) * 0.03;
         // the whale darkens the cloud it swims through
         let sc = wmat * vec4f(q, 1.0);
         let wuv = vec2f(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
@@ -76,7 +76,7 @@ fn airMarch(p: vec2f, res: vec2f, jit2: vec2f, frame: f32, src: texture_2d<f32>,
           sun1 *= mix(0.35, 1.0, textureSampleCompareLevel(wmap, sh, wuv, sc.z - 0.004));
         }
         let open = exp(-v.b * 1.1);
-        let amb = SKYAMB * (0.25 + 0.75 * open) * 0.5 + GNDAMB * 0.3 * exp(-max(q.y - 60.0, 0.0) / 60.0) + vec3f(0.03, 0.02, 0.02);
+        let amb = SKYAMB * vec3f(1.12, 0.92, 0.86) * (0.3 + 0.7 * open) * 0.34 + GNDAMB * vec3f(1.1, 0.95, 0.95) * 0.26 * exp(-max(q.y - 60.0, 0.0) / 70.0) + vec3f(0.03, 0.02, 0.022);
         // dark creases where the surface folds in
         let crease = mix(0.72, 1.0, smoothstep(0.0, 8.0, inner + 4.0));
         let lum = SUNCOL * sun1 * crease + amb;

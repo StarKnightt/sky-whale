@@ -15,7 +15,7 @@ fn atmos(d: vec3f) -> vec3f {
   let mu = max(dot(d, SUN), 0.0);
   let side = clamp(dot(normalize(d.xz + vec2f(1e-5, 0.0)), normalize(SUN.xz)) * 0.5 + 0.5, 0.0, 1.0);
   var low = mix(vec3f(0.36, 0.4, 0.46), HOR, side);
-  low = mix(low, vec3f(0.98, 0.66, 0.4), pow(side, 5.0) * 0.75);
+  low = mix(low, vec3f(0.94, 0.57, 0.3), pow(side, 5.0) * 0.75);
   var col = mix(ZEN * mix(0.92, 1.2, side), low, t);
   // a band of warmer air in the first few degrees
   col = mix(col, low * vec3f(1.08, 0.98, 0.9), exp(-h * 9.0) * 0.5);
@@ -32,7 +32,7 @@ fn hazeAmount(cam: vec3f, wp: vec3f, dist: f32) -> f32 {
   if (abs(h1 - h0) > 0.5) { avg = H * (exp(-h0 / H) - exp(-h1 / H)) / (h1 - h0); }
   // the first stretch of air stays clear, so near things keep their blacks
   let through = max(dist - 40.0, 0.0);
-  return 1.0 - exp(-through * 0.00052 * avg);
+  return 1.0 - exp(-through * 0.00062 * avg);
 }
 fn aerial(col: vec3f, cam: vec3f, wp: vec3f) -> vec3f {
   let v = wp - cam;
@@ -118,8 +118,8 @@ fn cloudSun(wp: vec3f, vol: texture_3d<f32>, s: sampler) -> f32 {
 `, [skyLib]);
 
 /** The bindings `sunAt` needs, for any material. */
-export function lightInputs({ shadow, whaleShadow, volume }) {
+export function lightInputs({ shadow, groundShadow, volume }) {
   const smap = texture(shadow.map), vol = texture3D(volume);
-  return { smat: U.shadowMat, smap, sh: samplerComparison(smap), wmat: U.whaleMat, wmap: texture(whaleShadow.map), vol, sv: sampler(vol) };
+  return { smat: U.shadowMat, smap, sh: samplerComparison(smap), wmat: U.groundMat, wmap: texture(groundShadow.map), vol, sv: sampler(vol) };
 }
 export const LIGHT_PARAMS = `smat: mat4x4f, smap: texture_depth_2d, sh: sampler_comparison, wmat: mat4x4f, wmap: texture_depth_2d, vol: texture_3d<f32>, sv: sampler`;

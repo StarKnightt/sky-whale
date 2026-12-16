@@ -1,5 +1,6 @@
 // One house, never quite like the next: tiled or flat roof, sagging ridges, odd-sized windows with shutters
 // hanging as they were left, and whatever the people inside have put out.
+import { Vector3 } from 'three/webgpu';
 import { MAT } from './mesher.js';
 import { BLOOMS, GREEN, pick, tone, leaves, pot, laundry } from './clutter.js';
 
@@ -210,7 +211,10 @@ export function house(m, rand, o) {
   if (rand() < 0.4) m.slab(0, ground + 0.02, front, w + 0.08, 0.16, 0.18, spec.frame, MAT.stone, true);
   if (rand() < 0.65) m.slab(0, h - 0.36, front, w + 0.12, 0.24, 0.3, spec.frame, MAT.stone, true);
 
-  if (style === 'flat') flatRoof(m, rand, w, d, h, wall);
+  if (style === 'flat') {
+    flatRoof(m, rand, w, d, h, wall);
+    o.spots?.push(new Vector3(w * 0.22, h - 0.05, d / 2 - 0.8).applyMatrix4(m.matrix));
+  }
   else {
     if (turned) m.push([0, 0, 0], Math.PI / 2);
     const top = tiledRoof(m, rand, turned ? d : w, turned ? w : d, h, wall, roofShade, style === 'hip', age);
@@ -260,6 +264,7 @@ export function house(m, rand, o) {
         if (tall) {
           window_(m, rand, wx, fy + 0.16, { ...spec, h: 2.15, flowers: 0 });
           balcony(m, rand, wx, fy, Math.min(pitch * 1.05, 2.3), spec);
+          o.spots?.push(new Vector3(wx, fy + 0.13, 0.62).applyMatrix4(m.matrix));
           if (rand() < 0.3 * detail) laundry(m, rand, [wx - 0.95, fy + 1.02, 1.04], [wx + 0.95, fy + 1.02, 1.04]);
           else if (rand() < 0.5 * detail) leaves(m, rand, wx, fy + 0.9, 0.98, 0.9, 0.25, 0.16, 16, 0.3, spec.bloom);
         } else window_(m, rand, wx, fy + 0.85 + (small ? 0.25 : 0), small ? { ...spec, w: spec.w * 0.8, h: spec.h * 0.6 } : spec);

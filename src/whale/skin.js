@@ -420,7 +420,7 @@ export function whaleMaterial(deps, nodes, maps) {
   mat.fragmentNode = shade({
     wp: varying(place, 'vWhaleP'), nrm: varying(normalFn({ p: positionLocal, n: normalLocal, bio, nodes: n }), 'vWhaleN'), rest: varying(attribute('position', 'vec3'), 'vWhaleR'),
     uvv: uv(), bio, fea: attribute('fea', 'vec4'), cam: U.camPos, time: U.time,
-    colT, relT: texture(maps.relief), st: sampler(colT), nz, sr: sampler(nz), dome, ssky: sampler(dome), ...lightInputs(deps),
+    colT, relT: texture(maps.relief), st: sampler(colT), nz, sr: sampler(nz), dome, ssky: sampler(dome), ...lightInputs(deps), wmat: U.whaleMat, wmap: texture(deps.whaleShadow.map),
   });
   return { mat, place };
 }

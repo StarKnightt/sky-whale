@@ -9,5 +9,7 @@ export const U = {
   shadowMat: uniform(new THREE.Matrix4()),
   /** world -> the whale's own shadow map (follows it) */
   whaleMat: uniform(new THREE.Matrix4()),
+  /** world -> the shadow it throws on the world below */
+  groundMat: uniform(new THREE.Matrix4()),
   waveAmp: uniform(new THREE.Vector3(1, 1, 1)),
 };

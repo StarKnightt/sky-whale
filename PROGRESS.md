@@ -3,9 +3,10 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Built and committed: world, whale (three.js code), people, birds, boats, plants, wisps, film camera (58 s), page with play / free flight /
-fly next to the whale, all sound. Checks so far: flight-check PASS, ui-check, lock-check ALL PASSED, audio about -15 LUFS.
-Next: world-check (`pnpm check`), then the critic rounds logged below, then adapt and briefly test `tools/record.mjs`, then RENDER-READY.md and wait for GO.txt.
+Built and committed: everything in the brief up to the render. Critic round 1 is fixed (see below). Round 2 is out with a separate agent, looking at
+`.shots/critic2/` (made by `node tools/critic-set.mjs 2`). Next: log its report here, fix, run flight-check, world-check and the bench again, then round 3.
+If round 2 still calls the whale fake: Blender whale. If nothing major is left: write RENDER-READY.md with 6 stills from the film path and check for GO.txt every 60 s.
+After GO: `pnpm record`, stills, OG image, README (golden-line style), DONE.md, local commit. Never push.
 
 ## Declare
 - WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 36 m long, swimming through the air over it.
@@ -46,4 +47,8 @@ vertical smears with green trim. 4 near clouds are brown smooth slabs with ruler
 MINOR: ring scars too big and evenly spread, far cumulus cone peaks and outlined loops, dorsal fin too tall, lighthouse paving like wood, sea glitter stops at straight edges,
 walls too saturated, aliased whale edge.
 Weak pictures: 05 under, 13 dive, 06 street, 07 beach (fluke edge-on), 04 eye (too far), 08 harbour.
-Fixes: in progress.
+Fixes: the fin normals were taken from already bent positions (that was the chrome). Flukes, flippers and dorsal fin reshaped; scars smaller and in patches.
+Mountains: three-plane rock with beds and cracks, spurs, broken-up crags, much denser olive scrub, terraces in patches. Clouds: lobes at three sizes, mauve shade, thin rim,
+ragged base. Cirrus torn and a third as strong. Roof tiles in straight lanes, turret lanes run to the top. Wisps are curling threads. Wall paint calmer.
+Cameras: eye pass at 12 m, under/street aimed up at the whole whale, beach and harbour raised so the flukes show flat, dive twice as close.
+After it: flight-check PASS (nearest wall 2 m, whale 9.7 m, nearest flyer 21.3 m), world-check nothing to fix, at most 14.3 ms a frame at 1080p, ui-check and lock-check pass.

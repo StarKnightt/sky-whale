@@ -5,5 +5,5 @@ import { serve } from './lib/browser.mjs';
 
 await build({ logLevel: 'error' });
 const base = await serve(path.resolve('dist'));
-process.argv.push('--url', `${base}/?hud=0&cam=hero`, '--refs', 'refs', '--out', '.world-check', '--wait', '90000');
+process.argv.push('--url', `${base}/?hud=0&cam=opening`, '--refs', 'refs', '--out', '.world-check', '--wait', '90000');
 await import('./world-check.mjs');

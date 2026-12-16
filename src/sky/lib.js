@@ -19,7 +19,7 @@ fn atmos(d: vec3f) -> vec3f {
   var col = mix(ZEN * mix(0.92, 1.2, side), low, t);
   // a band of warmer air in the first few degrees
   col = mix(col, low * vec3f(1.08, 0.98, 0.9), exp(-h * 9.0) * 0.5);
-  col += GLOW * (pow(mu, 5.0) * 0.1 + pow(mu, 28.0) * 0.26 + pow(mu, 220.0) * 0.75);
+  col += GLOW * (pow(mu, 5.0) * 0.1 + pow(mu, 28.0) * 0.24 + pow(mu, 220.0) * 0.6);
   return col;
 }
 

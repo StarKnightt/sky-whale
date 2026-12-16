@@ -94,7 +94,7 @@ export function poseAt(t, out = null) {
     pose.nodes[i].quat.setFromRotationMatrix(m4);
   }
   // the flukes hinge at the end of the stock and lag behind the stroke
-  const hinge = 0.3 * effort(t) * Math.sin(beat(t) - 3.3 + 0.9);
+  const hinge = 0.44 * effort(t) * Math.sin(beat(t) - 3.3 + 0.9);
   const first = Math.round((0.925 / S_MAX) * (NODES - 1));
   for (let i = first + 1; i < NODES; i++) {
     const k = smoothstep(0.925, 0.985, (i / (NODES - 1)) * S_MAX);
@@ -103,7 +103,7 @@ export function poseAt(t, out = null) {
     const step = (S_MAX / (NODES - 1)) * LENGTH;
     pose.nodes[i].pos.copy(pose.nodes[i - 1].pos).addScaledVector(V(1, 0, 0).applyQuaternion(pose.nodes[i].quat), -step);
   }
-  pose.flex = -0.2 * effort(t) * Math.sin(beat(t) - 3.3 + 1.5);
+  pose.flex = -0.27 * effort(t) * Math.sin(beat(t) - 3.3 + 1.5);
 
   // flippers: held out and back, drooping, trimming the turn, each with its own slow life
   const roll = rollAt(t - 0.4), bob = Math.sin(beat(t) - 0.9);

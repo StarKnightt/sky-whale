@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { config } from './config.js';
 import { U } from './core/uniforms.js';
+import { SUN_V } from './core/env.js';
+import { smoothstep } from './core/math.js';
 import { World } from './world/world.js';
 import { Post } from './post/post.js';
 import { cameraAt, placeCamera, fit, FILM_LENGTH } from './film/camera.js';
@@ -85,6 +87,9 @@ async function main() {
     u.prevVP.value.multiplyMatrices(prevCamera.projectionMatrix, prevCamera.matrixWorldInverse);
     u.blur.value = shutter;
     u.time.value = time;
+    // metered as a camera would: it stops down as it turns into the sun. Only the view decides, so any frame can be drawn alone
+    const into = u.fwd.value.dot(SUN_V);
+    u.exposure.value = 1 - 0.42 * smoothstep(0.1, 0.92, into);
     post.render(world.scene, camera, { output, reset, blend });
   }
 

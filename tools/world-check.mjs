@@ -40,37 +40,10 @@ const WAIT = Number(opt('wait', 4000));
 const HEADED = opt('headed', false) === true;
 const STRICT = opt('strict', false) === true;
 
-// ---------- load playwright ----------
-// The skill lives in .claude/skills (or similar), so resolve Playwright from the
-// project being checked (cwd) first, then from next to this script.
-import { createRequire } from 'node:module';
-let chromium;
-for (const base of [path.join(process.cwd(), 'noop.js'), import.meta.url]) {
-  for (const name of ['playwright', 'playwright-core']) {
-    try {
-      const resolved = createRequire(base).resolve(name);
-      const mod = await import(pathToFileURL(resolved).href);
-      chromium = mod.chromium || mod.default?.chromium;
-      if (chromium) break;
-    } catch { /* try next */ }
-  }
-  if (chromium) break;
-}
-if (!chromium) {
-  console.error('world-check: Playwright not found. In your project run: pnpm add -D playwright && pnpm exec playwright install chromium');
-  process.exit(2);
-}
-
 const OUT = createOutputDirectory(OUTPUT_ROOT);
 
-import { GPU_ARGS, onExit, assertGPU } from './lib/browser.mjs';
-async function launch() {
-  const b = await chromium.launch({ headless: !HEADED, channel: 'chromium', args: GPU_ARGS });
-  onExit(() => b.close());
-  return b;
-}
-
-const browser = await launch();
+import { launch, assertGPU, bye } from './lib/browser.mjs';
+const browser = await launch({ headless: !HEADED });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 
 const consoleErrors = [];

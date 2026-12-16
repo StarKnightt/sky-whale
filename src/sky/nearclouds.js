@@ -58,7 +58,7 @@ fn cloudMacro(p: vec3f, sd: f32, base: f32, shape: texture_3d<f32>, s: sampler) 
   // the hole the whale comes out of runs on toward the sun, so light pours out all round its head
   let a = p - vec3f(-58.0, 78.0, -19.0);
   let along = max(dot(a, SUN), -6.0);
-  let shaft = length(a - SUN * along) - (17.0 + min(along, 150.0) * 0.05) - (n2.g - 0.5) * 26.0 - (n1.a - 0.5) * 12.0;
+  let shaft = length(a - SUN * along) - (17.0 + min(along, 150.0) * 0.05) - (n2.g - 0.5) * 48.0 - (n1.a - 0.5) * 30.0 - (n2.a - 0.5) * 14.0;
   return min(inner, shaft);
 }
 ${CONSTANTS}

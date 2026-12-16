@@ -103,10 +103,10 @@ fn finish(p: vec2f, res: vec2f, src: texture_2d<f32>, bloom: texture_2d<f32>, s:
   let l0 = max(dot(col, vec3f(0.2126, 0.7152, 0.0722)), 1e-4);
   let hue = min(col / l0 * aces(vec3f(l0 * 1.5)).g, vec3f(1.0));
   // what is brighter than anything else goes white, as it does on a sensor
-  col = mix(mix(film, hue, 0.55), vec3f(1.0, 0.985, 0.95), smoothstep(5.0, 22.0, l0));
+  col = mix(mix(film, hue, 0.68), vec3f(1.0, 0.985, 0.95), smoothstep(6.0, 46.0, l0));
   // grade: a little more colour and contrast, warm light, cool shade
   let l = dot(col, vec3f(0.2126, 0.7152, 0.0722));
-  col = mix(vec3f(l), col, 1.03);
+  col = mix(vec3f(l), col, 1.12);
   col *= mix(vec3f(0.975, 0.995, 1.025), vec3f(1.02, 1.0, 0.965), smoothstep(0.05, 0.6, l));
   col = clamp(col, vec3f(0.0), vec3f(1.0));
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.27);

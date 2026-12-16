@@ -7,7 +7,13 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node tools/publish-build.mjs"
+    "build": "vite build && node tools/publish-build.mjs",
+    "check": "node tools/check.mjs",
+    "flight": "node tools/flight-check.mjs",
+    "ui": "node tools/ui-check.mjs",
+    "lock": "node tools/lock-check.mjs",
+    "audio": "node tools/audio-check.mjs",
+    "record": "node tools/record.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

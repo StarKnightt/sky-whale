@@ -19,18 +19,18 @@ fn wispShade(wp: vec3f, info: vec4f, cam: vec3f, nz: texture_2d<f32>, sr: sample
   // info: across -1..1, metres along, age 0..1, strength
   let dist = length(cam - wp);
   let V = (cam - wp) / dist;
-  let a = textureSample(nz, sr, vec2f(info.y * 0.021, info.x * 0.16 + info.y * 0.004));
-  let b = textureSample(nz, sr, vec2f(info.y * 0.083 + a.r * 0.2, info.x * 0.31 + a.g * 0.25));
+  let a = textureSample(nz, sr, vec2f(info.y * 0.034, info.x * 0.13 + info.y * 0.006));
+  let b = textureSample(nz, sr, vec2f(info.y * 0.12 + a.r * 0.3, info.x * 0.34 + a.g * 0.35));
   // fibres that wander across the ribbon and come apart as they age
   let edge = 1.0 - smoothstep(0.0, 1.0, abs(info.x + (a.r - 0.5) * 1.5 * smoothstep(0.0, 0.3, info.z)));
-  let body = edge * edge * smoothstep(0.26 + info.z * 0.3, 0.86, 0.5 * a.a + 0.34 * b.a + 0.3 * edge);
+  let body = edge * edge * smoothstep(0.36 + info.z * 0.34, 0.9, 0.56 * a.a + 0.42 * b.a + 0.24 * edge);
   let fade = smoothstep(0.0, 0.03, info.z) * pow(clamp(1.0 - info.z, 0.0, 1.0), 1.5);
   // never a veil across the lens
   let alpha = (1.0 - exp(-body * fade * info.w * 1.1)) * 0.5 * smoothstep(7.0, 20.0, dist);
   if (alpha < 0.002) { discard; }
   let mu = max(dot(-V, SUN), 0.0);
   let lit = cloudSun(wp, vol, sv);
-  var col = SUNCOL * lit * (0.12 + 0.2 * pow(mu, 4.0) + 0.9 * pow(mu, 40.0)) + SKYAMB * 0.42 + GNDAMB * 0.16;
+  var col = SUNCOL * lit * (0.15 + 0.5 * pow(mu, 3.0) + 1.1 * pow(mu, 30.0)) + SKYAMB * 0.42 + GNDAMB * 0.16;
   col = aerial(col, cam, wp);
   return vec4f(col, alpha);
 }
@@ -87,7 +87,7 @@ export class Wisps {
         const f = i / (N - 1), age = f * f * AGE, when = t - age, k = when / GRID, k0 = Math.floor(k);
         p.copy(this.at(k0)[s]).lerp(this.at(k0 + 1)[s], k - k0);
         // it hangs in the air, sinks a little, curls and is carried off by the breeze
-        const c = when * 0.9 + s * 13.7, curl = 1.5 * age * smoothstep(0, 2.2, age);
+        const c = when * 1.7 + s * 13.7, curl = 3.2 * age * smoothstep(0, 1.6, age);
         p.x += age * 0.5 + (noise2(c, 1.5) - 0.5) * curl;
         p.y += -age * 0.12 + (noise2(c, 7.5) - 0.5) * curl;
         p.z += -age * 0.25 + (noise2(c, 4.5) - 0.5) * curl;
@@ -99,11 +99,11 @@ export class Wisps {
         w.copy(c).sub(eye).cross(q);
         const face = w.length() / (q.length() * c.distanceTo(eye) + 1e-6);
         w.normalize();
-        const half = (0.3 + 0.75 * age) * (0.5 + 0.7 * src.w) * (0.6 + 0.9 * noise2(when * 0.8 + s * 3.3, 4.7));
+        const half = (0.45 + 1.15 * age) * (0.5 + 0.7 * src.w) * (0.4 + 1.3 * noise2(when * 1.4 + s * 3.3, 4.7));
         // heavy with cloud at the start of every lap, thin for the rest of it
         const tl = ((when % LAP) + LAP) % LAP;
         const wet = 0.42 + 1.25 * (1 - smoothstep(1.5, 11, tl)) + 1.25 * smoothstep(LAP - 5, LAP, tl) + 0.5 * smoothstep(40, 50, tl);
-        const puff = 0.45 + 0.9 * noise2(when * 1.3 + s * 5.1, 11.3);
+        const puff = 1.5 * smoothstep(0.34, 0.72, noise2(when * 2.1 + s * 5.1, 11.3));
         for (let e = 0; e < 2; e++) {
           const side = e ? 1 : -1, v = o + e;
           this.pos[v * 3] = c.x + w.x * half * side;

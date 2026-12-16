@@ -360,8 +360,8 @@ fn whaleShadeSkin(wp: vec3f, nrm: vec3f, rest: vec3f, uvv: vec2f, bio: vec4f, fe
   let inBox = step(0.0, min(min(wp.x - CBOX0.x, CBOX1.x - wp.x), min(wp.y - CBOX0.y, CBOX1.y - wp.y)));
   let cloudy = smoothstep(-22.0, 4.0, cv.r) * inBox;
   // inside a lit cloud the light still comes mostly from the sun's side, so the near side stays dark
-  let sunward = pow(dot(n, SUN) * 0.5 + 0.5, 1.6);
-  amb = mix(amb, SUNCOL * (0.05 + 0.16 * exp(-cv.g * 0.35)) * (0.22 + 1.1 * sunward) + SKYAMB * 0.26, cloudy);
+  let sunward = pow(dot(n, SUN) * 0.5 + 0.5, 2.2);
+  amb = mix(amb, SUNCOL * (0.05 + 0.16 * exp(-cv.g * 0.35)) * (0.07 + 1.3 * sunward) + SKYAMB * 0.17, cloudy);
 
   var out = col * (SUNCOL * (lit * shadow * 0.95 + thin * shadow) + amb * 0.92 * cavity);
 

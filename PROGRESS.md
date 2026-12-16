@@ -3,10 +3,9 @@
 Brief: `PROMPT.md` (read it first, including the update at the end about how the whale is made).
 
 ## NEXT STEP (exact)
-Refs done (27 kept, `refs/OBSERVATIONS.md`). Sky, near clouds, sea, terrain, town, beach and lighthouse are built and render on the 4060
-(`node tools/shot.mjs --cams "x,y,z,lx,ly,lz,fov;..." --name foo`, output in `.shots/`).
-Now building the whale in `src/whale/` (anatomy.js mesh, swim.js path and pose, skin.js bake and shading). After that: film camera,
-boats, people, birds, plants, wisps, UI, sound, checks, critic rounds.
+Built and committed: world, whale (three.js code), people, birds, boats, plants, wisps, film camera (58 s), page with play / free flight /
+fly next to the whale, all sound. Checks so far: flight-check PASS, ui-check, lock-check ALL PASSED, audio about -15 LUFS.
+Next: world-check (`pnpm check`), then the critic rounds logged below, then adapt and briefly test `tools/record.mjs`, then RENDER-READY.md and wait for GO.txt.
 
 ## Declare
 - WORLD: a colourful seaside town on a hillside above a harbour, and one humpback-like whale, 36 m long, swimming through the air over it.
@@ -18,11 +17,11 @@ boats, people, birds, plants, wisps, UI, sound, checks, critic rounds.
 
 ## Whale: how it is made
 - Rule from Prasen (added after start): three.js first, code only. If the separate critic still says the whale looks fake (shape, anatomy, skin or swimming) after critic round 2, make it in Blender headless with my own python script and export a glb. Everything else stays code. Say in PROGRESS.md and DONE.md which way was used.
-- Now: three.js code (attempt 1, not built yet).
+- Now: three.js code (`src/whale/`), built. Waiting for the critic.
 
 ## World plan (metres, x east, y up, z south to the sea)
 - hill rises to the north (-z), quay near z = 40, beach to the east, headland to the west, breakwater and lighthouse curling out from the east side of the harbour.
-- sun direction (-0.875, 0.259, 0.408).
+- sun direction (-0.875, 0.262, 0.408).
 - whale path is one closed loop, clockwise from above: out of the western cloud, east over the town, right turn over the beach, west over the harbour and lighthouse, up and into the big cloud. The film is the first part of the loop; free-fly keeps going round it.
 
 ## Film plan (one take)

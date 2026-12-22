@@ -1,3 +1,5 @@
+Before you start: install the skill this prompt uses with `npx -y skills add StarKnightt/world-taste -y`, then read its SKILL.md and follow it.
+
 build "sky whale": a huge whale swimming slowly through the sky above a sunny seaside town at golden hour, in the browser with three.js. it should look like real cinematic drone footage of something impossible.
 
 the idea in one line: the moment a whale glides out of the clouds over your town and everyone stops to look up.
@@ -29,7 +31,7 @@ the play (the page, not only the film):
 github repo name: StarKnightt/sky-whale
 rules:
 - everything procedural or code-made. no downloaded models, textures or audio unless free with a clear license.
-- use my world-taste skill fully (F:\world-taste\skills\world-taste, also github.com/StarKnightt/world-taste): read SKILL.md and its references first, pick the closest art direction, plan the camera shots, then pull 15-25 real reference photos with refs.mjs (humpback whales underwater and breaching, whale skin close-ups, golden-hour aerial photos of colourful mediterranean hillside harbour towns, golden-hour cumulus clouds with sun beams, golden sea from above), look at every one and keep only true matches. after every big change run world-check against those photos and go through the slop list. don't ship anything that hasn't passed the check against the real photos.
+- use my world-taste skill fully (github.com/StarKnightt/world-taste): read SKILL.md and its references first, pick the closest art direction, plan the camera shots, then pull 15-25 real reference photos with refs.mjs (humpback whales underwater and breaching, whale skin close-ups, golden-hour aerial photos of colourful mediterranean hillside harbour towns, golden-hour cumulus clouds with sun beams, golden sea from above), look at every one and keep only true matches. after every big change run world-check against those photos and go through the slop list. don't ship anything that hasn't passed the check against the real photos.
 - also use the installed skills that fit: threejs-procedural-architecture, threejs-procedural-materials, threejs-volumetric-clouds, threejs-atmosphere-aerial-perspective, threejs-procedural-vfx, threejs-exposure-color-grading, threejs-camera-direction.
 - critic loop: a separate critic (its own agent, not you) compares screenshots from every planned camera side by side with the reference photos and lists what looks fake or ugly, worst first. fix and repeat. max 5 rounds. log each round in PROGRESS.md.
 - clouds must be soft and clean, never pixelated or blocky (upscale with a depth-aware filter and temporal accumulation if drawn at reduced resolution). check zoomed crops.
